@@ -38,3 +38,10 @@ jobs:
           foreach ($dll in 'vMenuClient.net.dll', 'vMenuServer.net.dll', 'MenuAPI.dll') {
             if (-not (Test-Path "build/vMenu/$dll")) { throw "Missing build output: $dll" }
           }
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: vMenu-build
+          path: build/vMenu
+          retention-days: 14
