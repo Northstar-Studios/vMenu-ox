@@ -194,6 +194,8 @@ namespace vMenuServer
         /// </summary>
         public MainServer()
         {
+            PlayerIdentifiersCompat.Exports = Exports;
+
             // name check
             if (GetCurrentResourceName() != "vMenu")
             {
@@ -214,7 +216,7 @@ namespace vMenuServer
                 EventHandlers.Add("vMenu:GetPlayerIdentifiers", new Action<int, NetworkCallbackDelegate>((TargetPlayer, CallbackFunction) =>
                 {
                     var data = new List<string>();
-                    Players[TargetPlayer].Identifiers.ToList().ForEach(e =>
+                    PlayerIdentifiersCompat.Get(Players[TargetPlayer]).ForEach(e =>
                     {
                         if (!e.Contains("ip:"))
                         {
@@ -443,7 +445,7 @@ namespace vMenuServer
                             {
                                 var ban = new BanManager.BanRecord(
                                     BanManager.GetSafePlayerName(p.Name),
-                                    p.Identifiers.ToList(),
+                                    PlayerIdentifiersCompat.Get(p),
                                     new DateTime(3000, 1, 1),
                                     reason,
                                     "Server Console",
