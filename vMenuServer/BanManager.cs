@@ -162,7 +162,7 @@ namespace vMenuServer
                 if (player == null) return false;
                 return br.identifiers.Any(identifier =>
                 {
-                    return player.Identifiers.Contains(identifier);
+                    return PlayerIdentifiersCompat.Get(player).Contains(identifier);
                 });
             });
 
@@ -239,7 +239,7 @@ namespace vMenuServer
 
                         var ban = new BanRecord(
                             GetSafePlayerName(target.Name),
-                            target.Identifiers.ToList(),
+                            PlayerIdentifiersCompat.Get(target),
                             banduration,
                             banReason,
                             GetSafePlayerName(source.Name),
@@ -392,7 +392,7 @@ namespace vMenuServer
                 }
                 var ban = new BanRecord(
                     GetSafePlayerName(source.Name),
-                    source.Identifiers.ToList(),
+                    PlayerIdentifiersCompat.Get(source),
                     new DateTime(3000, 1, 1),
                     reason,
                     "vMenu Auto Ban",
