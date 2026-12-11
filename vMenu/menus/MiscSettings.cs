@@ -270,7 +270,7 @@ namespace vMenuClient.menus
                 else if (item == disconnectFromServer)
                 {
 
-                    RegisterCommand("disconnect", new Action<dynamic, dynamic, dynamic>((a, b, c) => { }), false);
+                    RegisterCommand("disconnect", new Action<object, object, object>((a, b, c) => { }), false);
                     ExecuteCommand("disconnect");
                 }
             };

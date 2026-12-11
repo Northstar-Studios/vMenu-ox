@@ -122,7 +122,7 @@ namespace vMenuClient.menus
                 // Select an old category
                 else
                 {
-                    currentCategory = item.ItemData;
+                    currentCategory = (SavedVehicleCategory)item.ItemData;
                 }
 
                 bool isUncategorized = currentCategory.Name == "Uncategorized";
@@ -417,7 +417,7 @@ namespace vMenuClient.menus
                         setCategoryBtn.ListIndex = nameIndex == 1 ? 0 : nameIndex;
                         setCategoryBtn.RightIcon = categoryIcons[setCategoryBtn.ListIndex];
 
-                        var vehInfo = item.ItemData;
+                        var vehInfo = (KeyValuePair<string, VehicleInfo>)item.ItemData;
                         selectedVehicleMenu.MenuSubtitle = $"{vehInfo.Key.Substring(4)} ({vehInfo.Value.name})";
                         currentlySelectedVehicle = vehInfo;
                         MenuController.CloseAllMenus();
@@ -587,7 +587,7 @@ namespace vMenuClient.menus
             };
 
             // Update category preview icon
-            selectedVehicleMenu.OnListIndexChange += (_, listItem, _, newSelectionIndex, _) => listItem.RightIcon = listItem.ItemData[newSelectionIndex];
+            selectedVehicleMenu.OnListIndexChange += (_, listItem, _, newSelectionIndex, _) => { if (listItem.ItemData is List<MenuItem.Icon> icons && newSelectionIndex >= 0 && newSelectionIndex < icons.Count) listItem.RightIcon = icons[newSelectionIndex]; };
 
             // Update vehicle's category
             selectedVehicleMenu.OnListItemSelect += async (_, listItem, listIndex, _) =>
@@ -773,7 +773,7 @@ namespace vMenuClient.menus
         /// <returns>A bool, true if successfull, false if unsuccessfull</returns>
         private bool UpdateSelectedVehicleMenu(MenuItem selectedItem, Menu parentMenu = null)
         {
-            var vehInfo = selectedItem.ItemData;
+            var vehInfo = (KeyValuePair<string, VehicleInfo>)selectedItem.ItemData;
             List<string> categoryNames = GetAllCategoryNames();
             List<MenuItem.Icon> categoryIcons = GetCategoryIcons(categoryNames);
             setCategoryBtn.ItemData = categoryIcons;

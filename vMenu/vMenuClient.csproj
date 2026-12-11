@@ -13,12 +13,12 @@
   <ItemGroup>
     <Compile Include="..\SharedClasses\ConfigManager.cs" Link="ConfigManager.cs" />
     <Compile Include="..\SharedClasses\PermissionsManager.cs" Link="PermissionsManager.cs" />
+    <Compile Include="..\SharedClasses\ExportCaller.cs" Link="ExportCaller.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MenuAPI\MenuAPI.csproj" />
 
-    <Reference Include="Microsoft.CSharp" />
     
     <PackageReference Include="CitizenFX.Core.Client" Version="1.0.10188">
       <ExcludeAssets>runtime</ExcludeAssets>

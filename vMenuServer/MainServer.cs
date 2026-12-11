@@ -32,7 +32,7 @@ namespace vMenuServer
         /// Global log data function, only logs when debugging is enabled.
         /// </summary>
         /// <param name="data"></param>
-        public static void Log(dynamic data, LogLevel level = LogLevel.none)
+        public static void Log(object data, LogLevel level = LogLevel.none)
         {
             if (MainServer.DebugMode || level == LogLevel.error || level == LogLevel.warning)
             {
@@ -53,7 +53,7 @@ namespace vMenuServer
                 {
                     prefix = "^3[vMenu] [WARNING]^7 ";
                 }
-                Debug.WriteLine($"{prefix}[DEBUG LOG] {data.ToString()}");
+                Debug.WriteLine($"{prefix}[DEBUG LOG] {data}");
             }
         }
     }
@@ -1004,7 +1004,8 @@ namespace vMenuServer
                 return;
             }
 
-            bool sourcePmsDisabled = source.State.Get("vmenu_pms_disabled") ?? false;
+            object sourcePmsDisabledRaw = source.State.Get("vmenu_pms_disabled");
+            bool sourcePmsDisabled = sourcePmsDisabledRaw is bool sourcePmsDisabledVal && sourcePmsDisabledVal;
 
             if (sourcePmsDisabled)
             {
@@ -1020,7 +1021,8 @@ namespace vMenuServer
                 return;
             }
 
-            bool targetPmsDisabled = targetPlayer.State.Get("vmenu_pms_disabled") ?? false;
+            object targetPmsDisabledRaw = targetPlayer.State.Get("vmenu_pms_disabled");
+            bool targetPmsDisabled = targetPmsDisabledRaw is bool targetPmsDisabledVal && targetPmsDisabledVal;
 
             if (targetPmsDisabled)
             {

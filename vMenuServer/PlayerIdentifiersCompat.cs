@@ -14,7 +14,7 @@ namespace vMenuServer
     /// On Enhanced, vMenu runs in the C# legacy compatibility mode, where <see cref="Player.Identifiers"/>
     /// throws ("Native GetNumPlayerIdentifiers not found") because the compat layer passes the player
     /// handle as a string. The Lua runtime calls the same natives correctly, so the identifiers are read
-    /// through the <c>getPlayerIdentifiersCompat</c> export in <c>server/identifiers.lua</c>, with the
+    /// (without C# 'dynamic', which the compat sandbox blocks) through the <c>getPlayerIdentifiersCompat</c> export in <c>server/identifiers.lua</c>, with the
     /// legacy property kept as a fallback for Legacy servers.
     /// </summary>
     internal static class PlayerIdentifiersCompat
@@ -32,7 +32,8 @@ namespace vMenuServer
             {
                 try
                 {
-                    var result = Exports[GetCurrentResourceName()].getPlayerIdentifiersCompat(handle);
+                    object exportSet = Exports[GetCurrentResourceName()];
+                    var result = vMenuShared.ExportCaller.Invoke(exportSet, "getPlayerIdentifiersCompat", handle);
                     if (result is IEnumerable<object> list)
                     {
                         return list
