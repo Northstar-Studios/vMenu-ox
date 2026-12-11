@@ -120,7 +120,7 @@ namespace vMenuClient
             #endregion
             #region keymapping
             string KeyMappingID = GetKeyMappingId();
-            RegisterCommand($"vMenu:{KeyMappingID}:NoClip", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+            RegisterCommand($"vMenu:{KeyMappingID}:NoClip", new Action<object, List<object>, string>((object source, List<object> args, string rawCommand) =>
             {
                 if (IsAllowed(Permission.NoClip))
                 {
@@ -168,13 +168,13 @@ namespace vMenuClient
             #endregion
             if (EnableExperimentalFeatures)
             {
-                RegisterCommand("testped", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+                RegisterCommand("testped", new Action<object, List<object>, string>((object source, List<object> args, string rawCommand) =>
                 {
                     var data = Game.PlayerPed.GetHeadBlendData();
                     Debug.WriteLine(JsonConvert.SerializeObject(data, Formatting.Indented));
                 }), false);
 
-                RegisterCommand("tattoo", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+                RegisterCommand("tattoo", new Action<object, List<object>, string>((object source, List<object> args, string rawCommand) =>
                 {
                     if (args != null && args[0] != null && args[1] != null)
                     {
@@ -185,13 +185,13 @@ namespace vMenuClient
                     }
                 }), false);
 
-                RegisterCommand("clearfocus", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+                RegisterCommand("clearfocus", new Action<object, List<object>, string>((object source, List<object> args, string rawCommand) =>
                 {
                     SetNuiFocus(false, false);
                 }), false);
             }
 
-            RegisterCommand("vmenuclient", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+            RegisterCommand("vmenuclient", new Action<object, List<object>, string>((object source, List<object> args, string rawCommand) =>
             {
                 if (args != null)
                 {
@@ -239,7 +239,7 @@ namespace vMenuClient
                             }
                             EndFindKvp(handle);
 
-                            var kvps = new Dictionary<string, dynamic>();
+                            var kvps = new Dictionary<string, object>();
                             foreach (var kvp in names)
                             {
                                 var type = 0; // 0 = string, 1 = float, 2 = int.
@@ -321,7 +321,8 @@ namespace vMenuClient
             // Clear all previous pause menu info/brief messages on resource start.
             ClearBrief();
 
-            if (GlobalState.Get("vmenu_onesync") ?? false)
+            object oneSyncState = GlobalState.Get("vmenu_onesync");
+            if (oneSyncState is bool oneSyncEnabled && oneSyncEnabled)
             {
                 PlayersList = new InfinityPlayerList(Players);
             }
@@ -541,7 +542,7 @@ namespace vMenuClient
                 StatSetFloat((uint)GetHashKey("MP0_PLAYER_MENTAL_STATE"), 0f, true);    // Mental State
             }
 
-            RegisterCommand($"vMenu:{GetKeyMappingId()}:MenuToggle", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+            RegisterCommand($"vMenu:{GetKeyMappingId()}:MenuToggle", new Action<object, List<object>, string>((object source, List<object> args, string rawCommand) =>
             {
                 if (!MenuEnabled)
                 {
