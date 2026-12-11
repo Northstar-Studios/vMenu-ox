@@ -70,7 +70,7 @@ namespace vMenuClient
 
         private void Dispatch(string kind, int itemId, object value)
         {
-            try { Exports["vMenu"].vMenuExtDispatch(kind, itemId, value); } catch { }
+            try { vMenuShared.ExportCaller.Invoke(Exports["vMenu"], "vMenuExtDispatch", kind, itemId, value); } catch { }
         }
 
         private void Attach(Action a)

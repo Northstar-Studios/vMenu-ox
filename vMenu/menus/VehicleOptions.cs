@@ -78,16 +78,18 @@ namespace vMenuClient.menus
         {
             if (resName != GetCurrentResourceName()) return;
             AddStateBagChangeHandler("vMenu:engineSound", null,
-                new Action<string, string, dynamic, int, bool>
+                new Action<string, string, object, int, bool>
             (HandleVehicleSoundChange));
         }
 
-        private static void HandleVehicleSoundChange(string bagName, string key, dynamic value, int reserved, bool replicated)
+        private static void HandleVehicleSoundChange(string bagName, string key, object value, int reserved, bool replicated)
         {
             var entity = GetEntityFromStateBagName(bagName);
             if (entity == 0) return;
             if (!IsEntityAVehicle(entity)) return;
-            ForceUseAudioGameObject(entity, value);
+            var sound = value?.ToString();
+            if (string.IsNullOrEmpty(sound)) return;
+            ForceUseAudioGameObject(entity, sound);
         }
         #endregion
 
