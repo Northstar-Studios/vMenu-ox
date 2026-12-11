@@ -29,6 +29,13 @@ jobs:
       - name: Restore packages
         run: nuget restore vMenu.sln
 
+      - name: Use Newtonsoft.Json 13 (only version Enhanced excludes from the C# sandbox)
+        shell: pwsh
+        run: |
+          nuget install Newtonsoft.Json -Version 13.0.3 -OutputDirectory pkgs -NonInteractive
+          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/net45/Newtonsoft.Json.dll dependencies/shared/Newtonsoft.Json.dll -Force
+          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/net45/Newtonsoft.Json.dll build/vMenu/Newtonsoft.Json.dll -Force
+
       - name: Build solution
         run: msbuild vMenu.sln /p:Configuration=Release /verbosity:minimal
 
@@ -38,6 +45,8 @@ jobs:
           foreach ($dll in 'vMenuClient.net.dll', 'vMenuServer.net.dll', 'MenuAPI.dll') {
             if (-not (Test-Path "build/vMenu/$dll")) { throw "Missing build output: $dll" }
           }
+          $nj = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path build/vMenu/Newtonsoft.Json.dll)).Version
+          if ($nj.Major -ne 13) { throw "Newtonsoft.Json in build is $nj, expected 13.x" }
 
       - name: Upload build
         uses: actions/upload-artifact@v4
