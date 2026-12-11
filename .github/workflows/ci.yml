@@ -34,10 +34,18 @@ jobs:
         run: |
           nuget install Newtonsoft.Json -Version 13.0.3 -OutputDirectory pkgs -NonInteractive
           Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/net45/Newtonsoft.Json.dll dependencies/shared/Newtonsoft.Json.dll -Force
-          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/net45/Newtonsoft.Json.dll build/vMenu/Newtonsoft.Json.dll -Force
+          # Ship the netstandard2.0 build: the net45 build makes CAS checks that need
+          # System.Security.Permissions, which does not exist on .NET 10 (FiveM Enhanced).
+          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/netstandard2.0/Newtonsoft.Json.dll build/vMenu/Newtonsoft.Json.dll -Force
 
       - name: Build solution
         run: msbuild vMenu.sln /p:Configuration=Release /verbosity:minimal
+
+      - name: Bundle netstandard2.0 Newtonsoft.Json and drop .NET Framework-only files
+        shell: pwsh
+        run: |
+          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/netstandard2.0/Newtonsoft.Json.dll build/vMenu/Newtonsoft.Json.dll -Force
+          Remove-Item build/vMenu/System.Numerics.dll -ErrorAction SilentlyContinue
 
       - name: Verify build output
         shell: pwsh
