@@ -28,7 +28,8 @@ end)
 -- Store deferrals for each connecting player
 local connectingDeferrals = {}
 
-RegisterNetEvent("playerConnecting", function(playerName, setKickReason, deferrals)
+-- Server-only event: RegisterNetEvent here would let clients trigger it.
+AddEventHandler("playerConnecting", function(playerName, setKickReason, deferrals)
     local playerId = source
     connectingDeferrals[playerId] = deferrals
     
@@ -36,8 +37,11 @@ RegisterNetEvent("playerConnecting", function(playerName, setKickReason, deferra
     TriggerEvent("vMenu:Internal:playerConnecting", playerId, playerName)
     
     -- Clean up deferrals after a timeout (in case player connects successfully)
+    -- Only clear our own entry: IDs are reused immediately on FiveM Enhanced.
     SetTimeout(30000, function()
-        connectingDeferrals[playerId] = nil
+        if connectingDeferrals[playerId] == deferrals then
+            connectingDeferrals[playerId] = nil
+        end
     end)
 end)
 
@@ -65,6 +69,7 @@ end)
 
 -- Refreshes Show Player Names
 Citizen.CreateThread(function()
+    local lastSent
     while true do
         local players = GetPlayers()
         local cache = {}
@@ -78,7 +83,12 @@ Citizen.CreateThread(function()
             }
         end
 
-        TriggerClientEvent('vMenu:SyncOverheadNames', -1, cache)
+        -- Only broadcast when names changed (and re-send every 30s for late joiners).
+        local encoded = json.encode(cache)
+        if encoded ~= lastSent or GetGameTimer() % 30000 < 1000 then
+            lastSent = encoded
+            TriggerClientEvent('vMenu:SyncOverheadNames', -1, cache)
+        end
         Citizen.Wait(1000)
     end
 end)
