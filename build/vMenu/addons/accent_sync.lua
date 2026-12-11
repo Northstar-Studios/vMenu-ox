@@ -16,7 +16,13 @@ local function applyAccent(color)
             r, g, b = hexToRgb(color.hex)
         end
     end
-    if r then exports.vMenu:SetAccent(math.floor(r + 0.5), math.floor(g + 0.5), math.floor(b + 0.5)) end
+    if not r then return end
+    local ok, err = pcall(function()
+        exports.vMenu:SetAccent(math.floor(r + 0.5), math.floor(g + 0.5), math.floor(b + 0.5))
+    end)
+    if not ok then
+        print(("^3[vMenu] accent sync failed: %s^7"):format(tostring(err)))
+    end
 end
 
 CreateThread(function()
