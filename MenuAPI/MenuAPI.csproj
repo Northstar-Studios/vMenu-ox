@@ -18,8 +18,11 @@
       <HintPath>..\dependencies\shared\Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <PackageReference Include="CitizenFX.Core.Client" Version="1.0.10188">
+    <PackageReference Include="CitizenFX.Core.Client" Version="1.0.38784">
       <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3">
+      <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
 

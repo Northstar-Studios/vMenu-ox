@@ -28,13 +28,26 @@ namespace MenuAPI
 
         public static void SetAccent(int r, int g, int b)
         {
-            AccentR = r; AccentG = g; AccentB = b;
-            SendNuiMessage(JsonConvert.SerializeObject(new
-            {
-                action = "setAccent",
-                accent = new { r = AccentR, g = AccentG, b = AccentB }
-            }));
+            AccentR = Clamp(r); AccentG = Clamp(g); AccentB = Clamp(b);
             _last = null;
+            try
+            {
+                SendNuiMessage(JsonConvert.SerializeObject(new
+                {
+                    action = "setAccent",
+                    accent = new { r = AccentR, g = AccentG, b = AccentB }
+                }));
+            }
+            catch (Exception e)
+            {
+                // Never let a NUI/serialization failure propagate back across the export boundary into Lua.
+                Debug.WriteLine($"[vMenu] SetAccent failed: {e.Message}");
+            }
+        }
+
+        private static int Clamp(int v)
+        {
+            return v < 0 ? 0 : (v > 255 ? 255 : v);
         }
 
         public static void SetMoveMode(bool enabled)

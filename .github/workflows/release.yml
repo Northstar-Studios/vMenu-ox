@@ -25,15 +25,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Setup NuGet
-        uses: NuGet/setup-nuget@v2
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
 
       - name: Resolve next version
         id: version
@@ -47,25 +46,14 @@ jobs:
           TGT_RELEASE_VERSION: ${{ steps.version.outputs.tag }}
 
       - name: Restore packages
-        run: nuget restore vMenu.sln
-
-      - name: Use Newtonsoft.Json 13 (only version Enhanced excludes from the C# sandbox)
-        shell: pwsh
-        run: |
-          nuget install Newtonsoft.Json -Version 13.0.3 -OutputDirectory pkgs -NonInteractive
-          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/net45/Newtonsoft.Json.dll dependencies/shared/Newtonsoft.Json.dll -Force
-          # Ship the netstandard2.0 build: the net45 build makes CAS checks that need
-          # System.Security.Permissions, which does not exist on .NET 10 (FiveM Enhanced).
-          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/netstandard2.0/Newtonsoft.Json.dll build/vMenu/Newtonsoft.Json.dll -Force
+        run: dotnet restore vMenu.sln
 
       - name: Build solution
-        run: msbuild vMenu.sln /p:Configuration=Release /verbosity:minimal
+        run: dotnet build vMenu.sln -c Release --no-restore -v minimal
 
-      - name: Bundle netstandard2.0 Newtonsoft.Json and drop .NET Framework-only files
+      - name: Drop .NET Framework-only files
         shell: pwsh
-        run: |
-          Copy-Item pkgs/Newtonsoft.Json.13.0.3/lib/netstandard2.0/Newtonsoft.Json.dll build/vMenu/Newtonsoft.Json.dll -Force
-          Remove-Item build/vMenu/System.Numerics.dll -ErrorAction SilentlyContinue
+        run: Remove-Item build/vMenu/System.Numerics.dll -ErrorAction SilentlyContinue
 
       - name: Bundle resource
         shell: pwsh
@@ -75,12 +63,15 @@ jobs:
           }
           $nj = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path build/vMenu/Newtonsoft.Json.dll)).Version
           if ($nj.Major -ne 13) { throw "Newtonsoft.Json in build is $nj, expected 13.x" }
+          # Must be the netstandard2.0 build: the net45 build needs System.Security.Permissions (absent on .NET 10).
+          if (-not (Select-String -Path build/vMenu/Newtonsoft.Json.dll -Pattern '.NETStandard,Version=v2.0' -SimpleMatch -Quiet)) { throw 'Newtonsoft.Json in build is not the netstandard2.0 build' }
+          if (Test-Path build/vMenu/netstandard.dll) { throw 'netstandard facades leaked into build output' }
           Copy-Item README.md, LICENSE.md build/vMenu/
           Remove-Item -Recurse -Force build/vMenu/.vscode -ErrorAction SilentlyContinue
           Compress-Archive -Path build/vMenu -DestinationPath vMenu.zip
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: ${{ steps.version.outputs.tag }}
