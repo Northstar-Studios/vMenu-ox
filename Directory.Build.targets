@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Newtonsoft.Json is the netstandard2.0 build (the net45 build calls ReflectionPermission, which
+    needs System.Security.Permissions.dll and crashes on FiveM's .NET runtime). Referencing a
+    netstandard library from net462 makes the SDK copy ~100 facade DLLs (netstandard.dll,
+    System.Runtime.dll, ...) next to the output. FiveM already provides these, and shipping our
+    own copies in the resource would shadow the runtime's, so keep them compile-time only.
+  -->
+  <Target Name="vMenuDoNotCopyNetStandardFacades" AfterTargets="ImplicitlyExpandNETStandardFacades">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(_NETStandardLibraryNETFrameworkLib)" />
+    </ItemGroup>
+  </Target>
+</Project>
