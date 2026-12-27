@@ -1,45 +1,82 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CitizenFX.Core;
 using static CitizenFX.Core.Native.API;
 using Newtonsoft.Json;
 
 namespace MenuAPI
 {
+    /// <summary>
+    /// Sends the open menu, its key hints and its sounds to the page in nui/.
+    /// </summary>
     public static class MenuNui
     {
         public static bool Enabled { get; set; } = true;
         public static string Side { get; set; } = null;
 
-        public static int AccentR { get; private set; } = 64;
-        public static int AccentG { get; private set; } = 89;
-        public static int AccentB { get; private set; } = 214;
+        public static int AccentR { get; private set; } = 2;
+        public static int AccentG { get; private set; } = 100;
+        public static int AccentB { get; private set; } = 246;
+
+        private const int HINT_REFRESH_MS = 250;
+        private const int SFX_VOLUME_SETTING = 300; // GTA's profile setting, 0 to 10
 
         private static string _last = null;
         private static bool _visible = false;
-        private static readonly Dictionary<MenuItem, string> _icons = new Dictionary<MenuItem, string>();
+        private static string _announcedSide = null;
 
-        public static void SetIcon(MenuItem item, string key)
-        {
-            if (item == null) return;
-            if (string.IsNullOrEmpty(key)) _icons.Remove(item);
-            else _icons[item] = key;
-        }
+        private static Menu _hintMenu = null;
+        private static int _hintsReadAt = 0;
+        private static List<object> _menuHints = new List<object>();
+        private static readonly Dictionary<string, string> _groups = new Dictionary<string, string>();
+        private static readonly Dictionary<string, int> _groupsReadAt = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Does nothing: the design has no icons in front of the options. Kept so that menus and
+        /// Lua addons that pass an icon keep working.
+        /// </summary>
+        public static void SetIcon(MenuItem item, string key) { }
 
         public static void SetAccent(int r, int g, int b)
         {
             AccentR = r; AccentG = g; AccentB = b;
-            SendNuiMessage(JsonConvert.SerializeObject(new
-            {
-                action = "setAccent",
-                accent = new { r = AccentR, g = AccentG, b = AccentB }
-            }));
+            Post(new { action = "setAccent", accent = new { r = AccentR, g = AccentG, b = AccentB } });
             _last = null;
         }
 
         public static void SetMoveMode(bool enabled)
         {
-            SendNuiMessage(JsonConvert.SerializeObject(new { action = "moveMenu", enabled }));
+            Post(new { action = "moveMenu", enabled });
+        }
+
+        /// <summary>
+        /// Plays one of the menu's own sounds: move, change, select, back or deny.
+        /// </summary>
+        public static void Sound(string name)
+        {
+            float volume = Math.Max(0, Math.Min(10, GetProfileSetting(SFX_VOLUME_SETTING))) / 10f;
+            if (volume > 0f) Post(new { action = "sound", name, volume });
+        }
+
+        /// <summary>
+        /// Shows key hints that are not part of a menu, such as noclip's. Can be called every frame.
+        /// </summary>
+        public static void SetHints(string group, params KeyValuePair<int, string>[] hints)
+        {
+            int now = GetGameTimer();
+            string labels = string.Join("|", hints.Select(h => h.Value));
+            if (_groups.TryGetValue(group, out string shown) && shown == labels && now - _groupsReadAt[group] < HINT_REFRESH_MS) return;
+            _groups[group] = labels;
+            _groupsReadAt[group] = now;
+            Post(new { action = "setHints", group, pad = UsingPad(), hints = hints.Select(h => Hint(h.Key, h.Value)).ToList() });
+        }
+
+        public static void ClearHints(string group)
+        {
+            if (!_groups.Remove(group)) return;
+            _groupsReadAt.Remove(group);
+            Post(new { action = "setHints", group, pad = false, hints = new List<object>() });
         }
 
         public static void Hide()
@@ -47,61 +84,84 @@ namespace MenuAPI
             if (!_visible) return;
             _visible = false;
             _last = null;
-            SendNuiMessage(JsonConvert.SerializeObject(new { action = "setVisible", visible = false }));
+            _announcedSide = null;
+            Post(new { action = "setVisible", visible = false });
+            BaseScript.TriggerEvent("vMenu:visible", false, "");
         }
 
         public static void Send(Menu menu)
         {
             if (menu == null) return;
-            object state = Serialize(menu);
-            string json = JsonConvert.SerializeObject(new { action = "setMenu", state });
+            string side = ResolveSide();
+            if (side != _announcedSide)
+            {
+                _announcedSide = side;
+                BaseScript.TriggerEvent("vMenu:visible", true, side);
+            }
+            string json = JsonConvert.SerializeObject(new { action = "setMenu", state = Serialize(menu, side) });
             if (json == _last) return;
             _last = json;
             _visible = true;
             SendNuiMessage(json);
         }
 
-        private static object Serialize(Menu menu)
+        private static void Post(object message) => SendNuiMessage(JsonConvert.SerializeObject(message));
+
+        private static bool UsingPad() => Game.CurrentInputMode == InputMode.GamePad;
+
+        /// <summary>
+        /// The page turns GTA's key code into a name, and has the controller's buttons itself.
+        /// </summary>
+        private static object Hint(int control, string label) => new { control, key = GetControlInstructionalButton(0, control, 1), label };
+
+        private static List<object> MenuHints(Menu menu)
+        {
+            int now = GetGameTimer();
+            if (menu == _hintMenu && now - _hintsReadAt < HINT_REFRESH_MS) return _menuHints;
+            _hintMenu = menu;
+            _hintsReadAt = now;
+            _menuHints = new List<object>();
+            if (!menu.EnableInstructionalButtons || UpdateOnscreenKeyboard() == 0) return _menuHints;
+            foreach (var button in menu.InstructionalButtons)
+                _menuHints.Add(Hint((int)button.Key, button.Value));
+            foreach (var button in menu.CustomInstructionalButtons)
+                _menuHints.Add(new { control = -1, key = button.controlString, label = button.instructionText });
+            return _menuHints;
+        }
+
+        private static object Serialize(Menu menu, string side)
         {
             List<MenuItem> all = menu.GetMenuItems();
             int size = all.Count;
-            int max = menu.MaxItemsOnScreen;
-            int offset = menu.ViewIndexOffset;
-            if (offset < 0) offset = 0;
-            if (offset > Math.Max(0, size - 1)) offset = Math.Max(0, size - 1);
-
-            bool catIcons = GetConvar("vmenu_nui_icons_categories", "true") != "false";
-            bool itemIcons = GetConvar("vmenu_nui_icons_items", "true") != "false";
+            int offset = Math.Max(0, Math.Min(menu.ViewIndexOffset, size - 1));
+            int end = Math.Min(size, offset + menu.MaxItemsOnScreen);
 
             var items = new List<object>();
-            int end = Math.Min(size, offset + max);
             for (int i = offset; i < end; i++)
-            {
-                items.Add(SerializeItem(all[i], catIcons, itemIcons));
-            }
+                items.Add(SerializeItem(all[i]));
 
-            int selectedRel = menu.CurrentIndex - offset;
-            if (selectedRel < 0) selectedRel = 0;
-
-            string desc = "";
-            MenuItem cur = menu.GetCurrentMenuItem();
-            if (cur != null && cur.Description != null) desc = cur.Description;
-
-            string counter = (menu.CounterPreText ?? "") + (size > 0 ? (menu.CurrentIndex + 1) : 0) + " / " + size;
+            MenuItem current = menu.GetCurrentMenuItem();
+            int depth = 0;
+            for (Menu parent = menu.ParentMenu; parent != null && depth < 20; parent = parent.ParentMenu) depth++;
 
             return new
             {
-                visible = true,
+                id = menu.GetHashCode(),
+                depth,
                 title = menu.MenuSubtitle ?? "",
-                counter,
-                autoCounter = false,
-                selected = selectedRel,
+                pretext = menu.CounterPreText ?? "",
+                position = size > 0 ? menu.CurrentIndex + 1 : 0,
+                total = size,
+                offset,
+                selected = Math.Max(0, menu.CurrentIndex - offset),
                 accent = new { r = AccentR, g = AccentG, b = AccentB },
-                side = ResolveSide(),
-                showDescription = true,
-                description = desc,
+                side,
+                description = current?.Description ?? "",
                 stats = PanelStats(menu),
-                items
+                colours = Colours(current),
+                items,
+                pad = UsingPad(),
+                hints = MenuHints(menu)
             };
         }
 
@@ -122,9 +182,8 @@ namespace MenuAPI
             var rows = new List<object>();
             for (int i = 0; i < labels.Length; i++)
             {
-                float v = baseV[i];
-                if (extra != null && i < extra.Length && extra[i] > v) v = extra[i];
-                rows.Add(new { label = labels[i], percent = v * 100.0 });
+                float total = extra != null && i < extra.Length ? Math.Max(extra[i], baseV[i]) : baseV[i];
+                rows.Add(new { label = labels[i], percent = baseV[i] * 100.0, upgraded = total * 100.0 });
             }
             return rows;
         }
@@ -167,150 +226,65 @@ namespace MenuAPI
             return sb.ToString().Trim();
         }
 
-        private static Dictionary<string, object> SerializeItem(MenuItem item, bool catIcons, bool itemIcons)
+        /// <summary>
+        /// The colour strip under the menu, for the selected option only.
+        /// </summary>
+        private static object Colours(MenuItem item)
         {
-            string text0 = item.Text ?? "";
-            if (!item.Enabled && text0.StartsWith("~h~"))
-                return new Dictionary<string, object> { ["type"] = "separator", ["label"] = text0.Replace("~h~", "").Trim() };
+            if (!(item is MenuListItem list) || !list.ShowColorPanel) return null;
+            return new { swatches = Palette(list.ColorPanelColorType == MenuListItem.ColorPanelType.Hair), index = list.ListIndex };
+        }
 
-            bool isCat = MenuController.MenuButtons.ContainsKey(item);
+        private static Dictionary<string, object> SerializeItem(MenuItem item)
+        {
+            string text = item.Text ?? "";
+            if (!item.Enabled && text.StartsWith("~h~"))
+                return new Dictionary<string, object> { ["type"] = "separator", ["label"] = text.Replace("~h~", "").Trim() };
+
             var it = new Dictionary<string, object>
             {
                 ["type"] = "item",
-                ["label"] = item.Text ?? "",
+                ["label"] = text,
                 ["enabled"] = item.Enabled,
-                ["description"] = item.Description ?? "",
-                ["leftBadge"] = LeftBadge(item, isCat, catIcons, itemIcons),
+                ["leftBadge"] = Badge(item.LeftIcon),
                 ["rightBadge"] = Badge(item.RightIcon),
-                ["submenu"] = isCat,
+                ["submenu"] = MenuController.MenuButtons.ContainsKey(item),
+                ["rightLabel"] = StripArrows(item.Label) ?? "",
             };
 
-            string rl = StripArrows(item.Label);
-            if (!string.IsNullOrEmpty(rl)) it["rightLabel"] = rl;
-
-            if (item is MenuCheckboxItem cb)
+            if (item is MenuCheckboxItem checkbox)
             {
                 it["type"] = "checkbox";
-                it["checked"] = cb.Checked;
-                it["checkStyle"] = cb.Style == MenuCheckboxItem.CheckboxStyle.Tick ? "tick" : "cross";
+                it["checked"] = checkbox.Checked;
             }
-            else if (item is MenuListItem li)
-            {
-                if (li.ShowColorPanel)
-                {
-                    it["colours"] = new
-                    {
-                        title = item.Text ?? "Color",
-                        swatches = Palette(li.ColorPanelColorType == MenuListItem.ColorPanelType.Hair),
-                        index = li.ListIndex,
-                    };
-                }
-                else
-                {
-                    it["type"] = "list";
-                    it["values"] = li.ListItems ?? new List<string>();
-                    it["index"] = li.ListIndex;
-                }
-            }
-            else if (item is MenuSliderItem sl)
-            {
-                it["type"] = "slider";
-                int range = sl.Max - sl.Min;
-                it["sliderPercent"] = range > 0 ? (double)(sl.Position - sl.Min) / range * 100.0 : 0.0;
-            }
-            else if (item is MenuDynamicListItem dl)
+            else if (item is MenuListItem list)
             {
                 it["type"] = "list";
-                it["values"] = new List<string> { dl.CurrentItem ?? "" };
-                it["index"] = 0;
+                it["index"] = list.ListIndex;
+                it["count"] = list.ItemsCount;
+                if (list.ShowColorPanel)
+                    it["swatch"] = Palette(list.ColorPanelColorType == MenuListItem.ColorPanelType.Hair).ElementAtOrDefault(list.ListIndex);
+                else
+                    it["value"] = list.ListItems != null && list.ListIndex >= 0 && list.ListIndex < list.ListItems.Count ? list.ListItems[list.ListIndex] : "";
+            }
+            else if (item is MenuSliderItem slider)
+            {
+                int range = slider.Max - slider.Min;
+                it["type"] = "slider";
+                it["percent"] = range > 0 ? (slider.Position - slider.Min) * 100.0 / range : 0.0;
+            }
+            else if (item is MenuDynamicListItem dynamicList)
+            {
+                it["type"] = "list";
+                it["value"] = dynamicList.CurrentItem ?? "";
             }
 
             return it;
         }
 
-        // ordered: longer / more specific keywords first so they win over generic substrings
-        private static readonly string[][] KEYWORDS =
-        {
-            // specific player/online options
-            new[]{"stay in vehicle","seatbelt"}, new[]{"seatbelt","seatbelt"},
-            new[]{"force stop","close"}, new[]{"private message","chat"}, new[]{"message","chat"},
-            new[]{"clean player","sponge"}, new[]{"wet player","droplet"}, new[]{"dry player","sun"},
-            new[]{"clear blood","blood"}, new[]{"set blood","blood"}, new[]{"blood","blood"},
-            new[]{"commit suicide","skull"}, new[]{"suicide","skull"},
-            new[]{"no ragdoll","stand"}, new[]{"ragdoll","stand"},
-            new[]{"fast swim","swim"}, new[]{"swim","swim"},
-            new[]{"walking style","walk"}, new[]{"walk style","walk"}, new[]{"walking","walk"},
-            new[]{"no reload","magazine"}, new[]{"reload","magazine"}, new[]{"parachute","parachute"},
-            // player state
-            new[]{"god mode","shield"}, new[]{"godmode","shield"}, new[]{"invincib","shield"}, new[]{"armor","shield"}, new[]{"armour","shield"},
-            new[]{"invisible","eye"}, new[]{"invis","eye"}, new[]{"spectate","eye"}, new[]{"noclip","eye"}, new[]{"ignore","eye"},
-            new[]{"stamina","run"}, new[]{"fast run","run"}, new[]{"super jump","run"}, new[]{"sprint","run"},
-            new[]{"never wanted","star"}, new[]{"set wanted","star"}, new[]{"wanted","star"},
-            new[]{"freeze","clock"},
-            new[]{"health","heart"}, new[]{"heal","heart"}, new[]{"revive","heart"},
-            new[]{"money","cash"}, new[]{"cash","cash"}, new[]{"wallet","cash"},
-            // online players
-            new[]{"teleport","pin"}, new[]{"waypoint","pin"}, new[]{"summon","pin"}, new[]{"gps","pin"}, new[]{"marker","pin"}, new[]{"coord","pin"}, new[]{"blip","pin"},
-            new[]{"identifier","id"}, new[]{"print","id"},
-            new[]{"kill","skull"}, new[]{"kick","warning"}, new[]{"ban ","warning"},
-            // weapons
-            new[]{"loadout","gun"}, new[]{"ammo","magazine"}, new[]{"rifle","gun"}, new[]{"pistol","gun"}, new[]{"handgun","gun"}, new[]{"shotgun","gun"}, new[]{"melee","gun"}, new[]{"grenade","gun"}, new[]{"launcher","gun"}, new[]{"weapon","gun"}, new[]{"gun","gun"},
-            // ped / appearance
-            new[]{"saved ped","folder"}, new[]{"saved","folder"}, new[]{"collection","person"},
-            new[]{"customization","person"}, new[]{"appearance","person"}, new[]{"outfit","person"}, new[]{"animal","person"}, new[]{"male ped","person"}, new[]{"female ped","person"}, new[]{"illuminated","bulb"},
-            // clothing / props
-            new[]{"mask","mask"},
-            new[]{"upper body","shirt"}, new[]{"shirt","shirt"}, new[]{"jacket","shirt"}, new[]{"overlay","shirt"}, new[]{"scarf","shirt"}, new[]{"chain","shirt"},
-            new[]{"lower body","pants"}, new[]{"pants","pants"}, new[]{"legs","pants"},
-            new[]{"shoe","shoe"}, new[]{"feet","shoe"},
-            new[]{"hat","hat"}, new[]{"helmet","hat"},
-            new[]{"glasses","glasses"}, new[]{"watch","watch"}, new[]{"bracelet","watch"}, new[]{"bag","parachute"},
-            new[]{"badge","id"}, new[]{"logo","id"},
-            new[]{"hair","person"}, new[]{"beard","person"}, new[]{"eyebrow","eye"},
-            new[]{"makeup","brush"}, new[]{"blush","brush"}, new[]{"lipstick","brush"},
-            new[]{"eye colo","eye"}, new[]{"blemish","person"}, new[]{"ageing","person"}, new[]{"complexion","person"}, new[]{"moles","person"}, new[]{"freckle","person"}, new[]{"sun damage","person"},
-            new[]{"ped","person"},
-            // vehicle / world
-            new[]{"livery","brush"}, new[]{"colour","brush"}, new[]{"color","brush"}, new[]{"paint","brush"}, new[]{"tint","brush"}, new[]{"wash","sponge"}, new[]{"clean","sponge"},
-            new[]{"wheel","wheel"}, new[]{"tire","wheel"}, new[]{"tyre","wheel"},
-            new[]{"neon","bulb"}, new[]{"xenon","bulb"}, new[]{"headlight","bulb"}, new[]{"blackout","bulb"}, new[]{"light","bulb"},
-            new[]{"plate","id"}, new[]{"license","id"}, new[]{"hud","id"},
-            new[]{"weather","cloud"}, new[]{"snow","cloud"}, new[]{"cloud","cloud"},
-            new[]{"time","clock"}, new[]{"clock","clock"},
-            new[]{"fuel","fuel"}, new[]{"engine","fuel"}, new[]{"petrol","fuel"},
-            new[]{"top speed","speed"}, new[]{"boost","speed"}, new[]{"nitro","speed"}, new[]{"turbo","speed"}, new[]{"speed","speed"},
-            new[]{"repair","wrench"}, new[]{"fix","wrench"}, new[]{"mods","wrench"}, new[]{"modification","wrench"}, new[]{"upgrade","wrench"}, new[]{"tuning","wrench"}, new[]{"handling","wrench"}, new[]{"extras","wrench"},
-            new[]{"drive","car"}, new[]{"autopilot","car"}, new[]{"auto pilot","car"}, new[]{"spawn vehicle","car"}, new[]{"personal vehicle","car"}, new[]{"vehicle","car"},
-            new[]{"scenario","walk"},
-            // generic
-            new[]{"save","save"}, new[]{"bookmark","save"}, new[]{"clone","save"},
-            new[]{"delete","refresh"}, new[]{"reset","refresh"}, new[]{"respawn","refresh"}, new[]{"restore","refresh"}, new[]{"randomize","refresh"}, new[]{"replace","refresh"},
-            new[]{"unlock","unlock"}, new[]{"door","unlock"}, new[]{"lock","lock"},
-            new[]{"map","map"}, new[]{"radar","map"}, new[]{"voice","chat"},
-            new[]{"stop","close"},
-            new[]{"setting","tune"}, new[]{"option","tune"}, new[]{"config","tune"}, new[]{"toggle","tune"}, new[]{"enable","tune"},
-        };
-
-        private static string KeywordIcon(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return null;
-            string t = text.ToLower();
-            foreach (var k in KEYWORDS)
-                if (t.Contains(k[0])) return k[1];
-            return null;
-        }
-
-        private static string LeftBadge(MenuItem item, bool isCat, bool catIcons, bool itemIcons)
-        {
-            string semantic = Badge(item.LeftIcon);
-            if (semantic != null) return semantic;
-            if (isCat ? !catIcons : !itemIcons) return null;
-            if (_icons.TryGetValue(item, out var ic)) return ic;
-            string kw = KeywordIcon(item.Text);
-            if (kw != null) return kw;
-            return isCat ? "map" : "dot";
-        }
-
+        /// <summary>
+        /// Only the icons that say something about the option. The page has a drawing for each.
+        /// </summary>
         private static string Badge(MenuItem.Icon icon)
         {
             switch (icon)
@@ -324,9 +298,21 @@ namespace MenuAPI
                 case MenuItem.Icon.WARNING:
                     return "warning";
                 case MenuItem.Icon.TICK:
-                    return "success";
-                default:
+                    return "tick";
+                case MenuItem.Icon.MALE:
+                    return "male";
+                case MenuItem.Icon.FEMALE:
+                    return "female";
+                case MenuItem.Icon.CAR:
+                    return "car";
+                case MenuItem.Icon.GUN:
+                    return "gun";
+                case MenuItem.Icon.AMMO:
+                    return "ammo";
+                case MenuItem.Icon.NONE:
                     return null;
+                default:
+                    return "info";
             }
         }
     }

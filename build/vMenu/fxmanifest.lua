@@ -27,6 +27,10 @@ files {
     'config/*.json',
     'storage.html',
     'nui/index.html',
+    'nui/style.css',
+    'nui/app.js',
+    'nui/fonts/*.woff2',
+    'nui/sounds/*.wav',
     'images/*.png'
 }
 

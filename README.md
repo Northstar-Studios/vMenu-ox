@@ -25,27 +25,20 @@ Based on [vMenu](https://github.com/TomGrobbe/vMenu) by Tom Grobbe and the
 vMenu draws through **MenuAPI**; we vendored MenuAPI's source (`MenuAPI/`, patched — replaces the
 `MenuAPI.FiveM` NuGet package) and added a bridge (`MenuAPI/MenuNui.cs`) that **disables the native
 `DrawRect`/`DrawSprite` rendering and serialises each menu to our NUI** (`SendNuiMessage`). Input
-stays native (keyboard nav). The NUI is a Vite + React + TypeScript + Tailwind + Satoshi app,
-rendered on vMenu's `ui_page` (merged with vMenu's existing `storage.html`). See `NUI-RESKIN.md`.
+stays native (keyboard nav). The page is plain HTML, CSS and JavaScript in `build/vMenu/nui/`.
+See `NUI-RESKIN.md`.
 
-- **NSRP store theme** — blue gradient selection (`#4059d6 → #2b42a3`), glass surfaces, Satoshi font,
-  configurable accent colour (drives selection, stat bars, checkboxes, counter).
+- **Northstar design** — accent header, white selection bar, Kelpt Sans, and key hints drawn by the
+  page in place of GTA's instructional buttons.
 - **Accent synced to nsrp-hud** — `addons/accent_sync.lua` pulls the server-wide accent from
   `exports['nsrp-hud']:GetCurrentAccentColor()` on start and follows the `nsrp-hud:accentColorChanged`
   event live. Falls back to the default accent if nsrp-hud isn't running.
 - **GTA text colour codes** (`~r~`, `~g~`, `~b~`, `~h~`, `~s~`, `~n~`, …) parsed to real colours.
 - **Menu alignment** left / centre / right — follows vMenu's "Right Align Menu" setting, plus a
   convar override (`setr vmenu_nui_side "center"`).
-- Banner is a separate rounded card; no drop-shadows / neon glow; slight rounding.
 
 ### 2. Icons
-- **50+ icons** with **keyword auto-mapping** — every option gets a fitting icon by its name
-  (Armor→shield, Heal→heart, Teleport→pin, Weather→cloud, Repair→wrench, etc.).
-- **Weapon category icons** use the real GTA HUD weapon silhouettes (pistol, rifle, shotgun, SMG,
-  throwable, melee, heavy, sniper).
-- **Configurable** (convars): `setr vmenu_nui_icons_categories "false"` and
-  `setr vmenu_nui_icons_items "false"` toggle decorative icons (functional icons like the disabled
-  lock always show).
+Options only show icons that mean something: locked, warning, saved, male/female, weapon and vehicle.
 
 ### 3. Ped customization
 - **Colour swatches** — hair, highlight, beard, eyebrows, makeup, blush, lipstick, chest hair render
@@ -102,8 +95,6 @@ Lua-added categories are re-attached on rebuild.
 | Setting | Where | Effect |
 |---|---|---|
 | `vmenu_nui_side` | convar | `left` / `center` / `right` menu alignment |
-| `vmenu_nui_icons_categories` | convar | `false` hides category-row icons |
-| `vmenu_nui_icons_items` | convar | `false` hides per-option icons |
 | `config/addon_vehicles.json` | file | addon vehicle categories + optional `ace` |
 | `config/addon_weapons.json` | file | addon weapon categories + optional `ace` |
 | `addons/*.lua` | folder | your Lua menu addons (client) |
@@ -113,18 +104,13 @@ Lua-added categories are re-attached on rebuild.
 
 ## Building
 
-Requires the **.NET SDK** (8) and **Python 3** (for the NUI merge). From the repo root:
+Requires the Visual Studio Build Tools. From the repo root:
 
 ```
-dotnet build vMenu/vMenuClient.csproj -c Release       # -> build/vMenu/vMenuClient.net.dll (+ MenuAPI.dll)
-dotnet build vMenuServer/vMenuServer.csproj -c Release  # -> build/vMenu/vMenuServer.net.dll
-python tools/build_nui.py                               # -> build/vMenu/nui/index.html (+ images)
+msbuild vMenu.sln -restore /p:Configuration=Release   # -> build/vMenu/*.dll
 ```
 
-The NUI source lives in the NSRP NativeUI project; `tools/build_nui.py` merges the built menu UI with
-vMenu's `storage.html`. Lua files (`lua/`, `addons/`, `server/addons/`) are loaded directly.
-
----
+The page in `build/vMenu/nui/` needs no build. Edit it directly.
 
 ## Credits
 - vMenu — Tom Grobbe. vMenu-ox — Gravxd & DukeOfCheese. MenuAPI — Tom Grobbe.

@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 
 using CitizenFX.Core;
 
+using MenuAPI;
+
 using static CitizenFX.Core.Native.API;
 
 namespace vMenuClient
@@ -12,7 +14,6 @@ namespace vMenuClient
     {
         public static bool Active { get; private set; } = false;
         public static Entity CurrentEntity { get; private set; } = null;
-        private int scaleform = 0;
         private readonly float rotateSpeed = 20f;
 
         private const float RayDistance = 25f;
@@ -129,27 +130,6 @@ namespace vMenuClient
         #region InternalMethods
 
         /// <summary>
-        /// Used internally for drawing of help text
-        /// </summary>
-        private void DrawButtons() //TODO: Right keys
-        {
-            BeginScaleformMovieMethod(scaleform, "CLEAR_ALL");
-            EndScaleformMovieMethod();
-
-            BeginScaleformMovieMethod(scaleform, "SET_DATA_SLOT");
-            ScaleformMovieMethodAddParamInt(0);
-            PushScaleformMovieMethodParameterString("~INPUT_VEH_FLY_ROLL_LR~");
-            PushScaleformMovieMethodParameterString("Rotate Object");
-            EndScaleformMovieMethod();
-
-            BeginScaleformMovieMethod(scaleform, "DRAW_INSTRUCTIONAL_BUTTONS");
-            ScaleformMovieMethodAddParamInt(0);
-            EndScaleformMovieMethod();
-
-            DrawScaleformMovieFullscreen(scaleform, 255, 255, 255, 255, 0);
-        }
-
-        /// <summary>
         /// Used internally for getting direction vector from rotation vector
         /// </summary>
         /// <param name="rotation">Input rotation vector</param>
@@ -202,25 +182,6 @@ namespace vMenuClient
         [Tick]
         internal async Task MoveHandler()
         {
-            if (Active)
-            {
-                scaleform = RequestScaleformMovie("INSTRUCTIONAL_BUTTONS");
-                while (!HasScaleformMovieLoaded(scaleform))
-                {
-                    await Delay(0);
-                }
-
-                DrawScaleformMovieFullscreen(scaleform, 255, 255, 255, 0, 0);
-            }
-            else
-            {
-                if (scaleform != 0)
-                {
-                    SetScaleformMovieAsNoLongerNeeded(ref scaleform); // Unload scaleform if there is no need to draw it
-                    scaleform = 0;
-                }
-            }
-
             var headingOffset = 0f;
             while (Active)
             {
@@ -232,7 +193,7 @@ namespace vMenuClient
                 }
                 var handle = CurrentEntity.Handle;
 
-                DrawButtons();
+                MenuNui.SetHints("placing", new KeyValuePair<int, string>((int)Control.VehicleFlyRollLeftRight, "Rotate"));
 
                 FreezeEntityPosition(handle, true);
                 SetEntityInvincible(handle, true);
@@ -272,6 +233,7 @@ namespace vMenuClient
                 SetEntityCollision(handle, true, true);
                 ResetEntityAlpha(handle);
             }
+            MenuNui.ClearHints("placing");
 
             await Task.FromResult(0);
         }

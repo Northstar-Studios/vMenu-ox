@@ -29,7 +29,6 @@ namespace vMenuClient
         PedNotFound,
         WalkingStyleNotForMale,
         WalkingStyleNotForFemale,
-        RightAlignedNotSupported,
     };
 
     /// <summary>
@@ -62,7 +61,6 @@ namespace vMenuClient
                 CommonErrors.PlayerNotFound => $"The specified player could not be found.{placeholder}",
                 CommonErrors.WalkingStyleNotForMale => $"This walking style is not available for male peds.{placeholder}",
                 CommonErrors.WalkingStyleNotForFemale => $"This walking style is not available for female peds.{placeholder}",
-                CommonErrors.RightAlignedNotSupported => $"Right aligned menus are not supported for ultra wide aspect ratios.{placeholder}",
                 _ => $"An unknown error occurred, sorry!{placeholder}",
             };
             return outputMessage;

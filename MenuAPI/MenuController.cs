@@ -85,10 +85,6 @@ namespace MenuAPI
 
         public static Menu MainMenu { get; set; } = null;
 
-#if FIVEM
-        internal static int _scale = RequestScaleformMovie("INSTRUCTIONAL_BUTTONS");
-#endif
-
         private static int ManualTimerForGC = GetGameTimer();
 
 #if FIVEM
@@ -102,22 +98,8 @@ namespace MenuAPI
             }
             set
             {
-                if (AspectRatio < 1.888888888888889f)
-                {
-                    // alignment can be whatever the resource wants it to be because this aspect ratio is supported.
-                    _alignment = value;
-                }
-                // right aligned menus are not supported for aspect ratios 17:9 or 21:9.
-                else
-                {
-                    // no matter what the new value would've been, the aspect ratio does not support right aligned menus, 
-                    // so (re)set it to be left aligned.
-                    _alignment = MenuAlignmentOption.Left;
-
-                    // In case the value was being changed to be right aligned, notify the user properly.
-                    if (value == MenuAlignmentOption.Right)
-                        Debug.WriteLine($"[MenuAPI ({GetCurrentResourceName()})] Warning: Right aligned menus are not supported for aspect ratios 17:9 or 21:9, left aligned will be used instead.");
-                }
+                // GTA's own drawing could not put a menu on the right of a wide screen. The page can.
+                _alignment = value;
             }
         }
 
@@ -134,9 +116,6 @@ namespace MenuAPI
         public MenuController()
         {
             Tick += ProcessMenus;
-#if FIVEM
-            Tick += DrawInstructionalButtons;
-#endif
             Tick += ProcessMainButtons;
             Tick += ProcessDirectionalButtons;
             Tick += ProcessToggleMenuButton;
@@ -1015,76 +994,6 @@ namespace MenuAPI
                     MenuNui.Hide();
             }
         }
-
-#if FIVEM
-        internal static async Task DrawInstructionalButtons()
-        {
-            if (!Game.IsPaused && !Game.Player.IsDead && IsScreenFadedIn() && !IsPlayerSwitchInProgress() && !IsWarningMessageActive() && UpdateOnscreenKeyboard() != 0)
-            {
-                Menu menu = GetCurrentMenu();
-                if (menu != null && menu.Visible && menu.EnableInstructionalButtons)
-                {
-                    if (!HasScaleformMovieLoaded(_scale))
-                    {
-                        _scale = RequestScaleformMovie("INSTRUCTIONAL_BUTTONS");
-                    }
-                    while (!HasScaleformMovieLoaded(_scale))
-                    {
-                        await Delay(0);
-                    }
-
-                    BeginScaleformMovieMethod(_scale, "CLEAR_ALL");
-                    EndScaleformMovieMethod();
-
-
-                    for (int i = 0; i < menu.InstructionalButtons.Count; i++)
-                    {
-                        string text = menu.InstructionalButtons.ElementAt(i).Value;
-                        Control control = menu.InstructionalButtons.ElementAt(i).Key;
-
-                        BeginScaleformMovieMethod(_scale, "SET_DATA_SLOT");
-                        ScaleformMovieMethodAddParamInt(i);
-                        string buttonName = GetControlInstructionalButton(0, (int)control, 1);
-                        PushScaleformMovieMethodParameterString(buttonName);
-                        PushScaleformMovieMethodParameterString(text);
-                        EndScaleformMovieMethod();
-                    }
-
-                    // Use custom instructional buttons FIRST if they're present.
-                    if (menu.CustomInstructionalButtons.Count > 0)
-                    {
-                        for (int i = 0; i < menu.CustomInstructionalButtons.Count; i++)
-                        {
-                            Menu.InstructionalButton button = menu.CustomInstructionalButtons[i];
-                            BeginScaleformMovieMethod(_scale, "SET_DATA_SLOT");
-                            ScaleformMovieMethodAddParamInt(i + menu.InstructionalButtons.Count);
-                            PushScaleformMovieMethodParameterString(button.controlString);
-                            PushScaleformMovieMethodParameterString(button.instructionText);
-                            EndScaleformMovieMethod();
-                        }
-                    }
-
-                    BeginScaleformMovieMethod(_scale, "DRAW_INSTRUCTIONAL_BUTTONS");
-                    ScaleformMovieMethodAddParamInt(0);
-                    EndScaleformMovieMethod();
-
-                    DrawScaleformMovieFullscreen(_scale, 255, 255, 255, 255, 0);
-                    return;
-                }
-            }
-            DisposeInstructionalButtonsScaleform();
-        }
-#endif
-
-#if FIVEM
-        private static void DisposeInstructionalButtonsScaleform()
-        {
-            if (HasScaleformMovieLoaded(_scale))
-            {
-                SetScaleformMovieAsNoLongerNeeded(ref _scale);
-            }
-        }
-#endif
 
         /// <summary>
         /// Prevent the UI prompts getting stuck on screen if this resource is ever to be restarted while someone has any menu's open.

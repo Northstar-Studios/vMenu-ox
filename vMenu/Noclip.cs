@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 
 using CitizenFX.Core;
 
+using MenuAPI;
+
 using static CitizenFX.Core.Native.API;
 
 using static vMenuShared.ConfigManager;
@@ -15,7 +17,7 @@ namespace vMenuClient
     {
         private static bool NoclipActive { get; set; } = false;
         private static int MovingSpeed { get; set; } = 0;
-        private static int Scale = -1;
+        private const string HINTS = "noclip";
         private static bool FollowCamMode { get; set; } = true;
 
 
@@ -53,9 +55,7 @@ namespace vMenuClient
 
             if (!active)
             {
-                SetScaleformMovieAsNoLongerNeeded(ref Scale);
-
-                Scale = -1;
+                MenuNui.ClearHints(HINTS);
             }
         }
 
@@ -63,102 +63,33 @@ namespace vMenuClient
         {
             return NoclipActive;
         }
-        static string JOAAT(string command)
-        {
-            uint hash = 0;
-            string str = command.ToLower();
 
-            for (int i = 0; i < str.Length; i++)
-            {
-                uint letter = (uint)str[i];
-                hash += letter;
-                hash += (hash << 10);
-                hash ^= (hash >> 6);
-            }
+        private static KeyValuePair<int, string> Hint(Control control, string label) => new((int)control, label);
 
-            hash += (hash << 3);
-            if (hash < 0)
-            {
-                hash = (uint)((int)hash);
-            }
-
-            hash ^= (hash >> 11);
-            hash += (hash << 15);
-
-            if (hash < 0)
-            {
-                hash = (uint)((int)hash);
-            }
-
-            return hash.ToString("X");
-        }
         private async Task NoClipHandler()
         {
-            if (NoclipActive)
-            {
-                Scale = RequestScaleformMovie("INSTRUCTIONAL_BUTTONS");
-                while (!HasScaleformMovieLoaded(Scale))
-                {
-                    await Delay(0);
-                }
+            if (!NoclipActive) return;
 
-                DrawScaleformMovieFullscreen(Scale, 255, 255, 255, 0, 0);
-            }
+            var mapping = GetSettingsString(Setting.vmenu_keymapping_id);
+            // GTA knows the player's own binding by the hash of its command, with the top bit set.
+            var toggleControl = GetHashKey($"vMenu:{(string.IsNullOrWhiteSpace(mapping) ? "Default" : mapping)}:NoClip") | int.MinValue;
+
             while (NoclipActive)
             {
-                if (!IsHudHidden())
+                if (IsHudHidden() || Game.IsPaused)
                 {
-                    BeginScaleformMovieMethod(Scale, "CLEAR_ALL");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(0);
-                    PushScaleformMovieMethodParameterString("~INPUT_SPRINT~");
-                    PushScaleformMovieMethodParameterString($"Change Speed ({speeds[MovingSpeed]})");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(1);
-                    PushScaleformMovieMethodParameterString("~INPUT_MOVE_LR~");
-                    PushScaleformMovieMethodParameterString($"Turn Left/Right");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(2);
-                    PushScaleformMovieMethodParameterString("~INPUT_MOVE_UD~");
-                    PushScaleformMovieMethodParameterString($"Move");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(3);
-                    PushScaleformMovieMethodParameterString("~INPUT_MULTIPLAYER_INFO~");
-                    PushScaleformMovieMethodParameterString($"Down");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(4);
-                    PushScaleformMovieMethodParameterString("~INPUT_COVER~");
-                    PushScaleformMovieMethodParameterString($"Up");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(5);
-                    PushScaleformMovieMethodParameterString("~INPUT_VEH_HEADLIGHT~");
-                    PushScaleformMovieMethodParameterString($"Cam Mode");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "SET_DATA_SLOT");
-                    ScaleformMovieMethodAddParamInt(6);
-                    string KeyMappingID = String.IsNullOrWhiteSpace(GetSettingsString(Setting.vmenu_keymapping_id)) ? "Default" : GetSettingsString(Setting.vmenu_keymapping_id);
-                    PushScaleformMovieMethodParameterString($"~INPUT_{JOAAT($"vMenu:{KeyMappingID}:NoClip")}~");
-                    PushScaleformMovieMethodParameterString($"Toggle NoClip");
-                    EndScaleformMovieMethod();
-
-                    BeginScaleformMovieMethod(Scale, "DRAW_INSTRUCTIONAL_BUTTONS");
-                    ScaleformMovieMethodAddParamInt(0);
-                    EndScaleformMovieMethod();
-
-                    DrawScaleformMovieFullscreen(Scale, 255, 255, 255, 255, 0);
+                    MenuNui.ClearHints(HINTS);
+                }
+                else
+                {
+                    var hints = new List<KeyValuePair<int, string>> { Hint(Control.MoveUpDown, "Move") };
+                    if (!FollowCamMode) hints.Add(Hint(Control.MoveLeftRight, "Turn"));
+                    hints.Add(Hint(Control.Cover, "Up"));
+                    hints.Add(Hint(Control.MultiplayerInfo, "Down"));
+                    hints.Add(Hint(Control.Sprint, $"Speed {speeds[MovingSpeed]}"));
+                    hints.Add(Hint(Control.VehicleHeadlight, FollowCamMode ? "Unlock from camera" : "Follow camera"));
+                    hints.Add(new KeyValuePair<int, string>(toggleControl, "Exit noclip"));
+                    MenuNui.SetHints(HINTS, hints.ToArray());
                 }
 
                 var noclipEntity = Game.PlayerPed.IsInVehicle() ? Game.PlayerPed.CurrentVehicle.Handle : Game.PlayerPed.Handle;

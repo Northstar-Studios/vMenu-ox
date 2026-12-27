@@ -792,7 +792,7 @@ namespace MenuAPI
                 {
                     ItemSelectedEvent(item, item.Index);
                 }
-                PlaySoundFrontend(-1, "SELECT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                MenuNui.Sound("select");
 #endif
 #if REDM
                 else
@@ -813,7 +813,7 @@ namespace MenuAPI
             else if (item != null && !item.Enabled)
             {
 #if FIVEM
-                PlaySoundFrontend(-1, "ERROR", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                MenuNui.Sound("deny");
 #endif
 #if REDM
                 Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_ERROR", "HUD_SHOP_SOUNDSET", 1);
@@ -827,7 +827,7 @@ namespace MenuAPI
         public void GoBack()
         {
 #if FIVEM
-            PlaySoundFrontend(-1, "BACK", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+            MenuNui.Sound("back");
 #endif
 #if REDM
 
@@ -917,7 +917,7 @@ namespace MenuAPI
                 var currItem = GetCurrentMenuItem();
                 IndexChangeEvent(this, oldItem, currItem, oldItem.Index, CurrentIndex);
 #if FIVEM
-                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                MenuNui.Sound("move");
 #endif
 #if REDM
                 Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_UP", "HUD_SHOP_SOUNDSET", 1);
@@ -938,7 +938,7 @@ namespace MenuAPI
                 var currItem = GetCurrentMenuItem();
                 IndexChangeEvent(this, oldItem, currItem, oldItem.Index, CurrentIndex);
 #if FIVEM
-                PlaySoundFrontend(-1, "NAV_UP_DOWN", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                MenuNui.Sound("move");
 #endif
 #if REDM
                 Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_DOWN", "HUD_SHOP_SOUNDSET", 1);
@@ -972,7 +972,7 @@ namespace MenuAPI
 
                         ListItemIndexChangeEvent(this, listItem, oldIndex, newIndex, listItem.Index);
 #if FIVEM
-                        PlaySoundFrontend(-1, "NAV_LEFT_RIGHT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                        MenuNui.Sound("change");
 #endif
 #if REDM
                         Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_LEFT", "HUD_SHOP_SOUNDSET", 1);
@@ -986,11 +986,11 @@ namespace MenuAPI
                     {
                         SliderItemChangedEvent(this, slider, slider.Position, slider.Position - 1, slider.Index);
                         slider.Position--;
-                        PlaySoundFrontend(-1, "NAV_LEFT_RIGHT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                        MenuNui.Sound("change");
                     }
                     else
                     {
-                        PlaySoundFrontend(-1, "ERROR", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                        MenuNui.Sound("deny");
                     }
                 }
 #endif
@@ -1001,7 +1001,7 @@ namespace MenuAPI
                     dynList.CurrentItem = newSelectedItem;
                     DynamicListItemCurrentItemChanged(this, dynList, oldValue, newSelectedItem);
 #if FIVEM
-                    PlaySoundFrontend(-1, "NAV_LEFT_RIGHT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                    MenuNui.Sound("change");
 #endif
 #if REDM
                     Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_RIGHT", "HUD_SHOP_SOUNDSET", 1);
@@ -1048,7 +1048,7 @@ namespace MenuAPI
                         listItem.ListIndex = newIndex;
                         ListItemIndexChangeEvent(this, listItem, oldIndex, newIndex, listItem.Index);
 #if FIVEM
-                        PlaySoundFrontend(-1, "NAV_LEFT_RIGHT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                        MenuNui.Sound("change");
 #endif
 #if REDM
                         Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_RIGHT", "HUD_SHOP_SOUNDSET", 1);
@@ -1062,11 +1062,11 @@ namespace MenuAPI
                     {
                         SliderItemChangedEvent(this, slider, slider.Position, slider.Position + 1, slider.Index);
                         slider.Position++;
-                        PlaySoundFrontend(-1, "NAV_LEFT_RIGHT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                        MenuNui.Sound("change");
                     }
                     else
                     {
-                        PlaySoundFrontend(-1, "ERROR", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                        MenuNui.Sound("deny");
                     }
                 }
 #endif
@@ -1077,7 +1077,7 @@ namespace MenuAPI
                     dynList.CurrentItem = newSelectedItem;
                     DynamicListItemCurrentItemChanged(this, dynList, oldValue, newSelectedItem);
 #if FIVEM
-                    PlaySoundFrontend(-1, "NAV_LEFT_RIGHT", "HUD_FRONTEND_DEFAULT_SOUNDSET", false);
+                    MenuNui.Sound("change");
 #endif
 #if REDM
                     Call((CitizenFX.Core.Native.Hash)0xCE5D0FFE83939AF1, -1, "NAV_RIGHT", "HUD_SHOP_SOUNDSET", 1);

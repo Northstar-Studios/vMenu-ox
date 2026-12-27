@@ -90,16 +90,17 @@ namespace vMenuClient.menus
         /// </summary>
         private void CreateMenu()
         {
-            MenuController.MenuAlignment = MiscRightAlignMenu ? MenuController.MenuAlignmentOption.Right : MenuController.MenuAlignmentOption.Left;
-            if (MenuController.MenuAlignment != (MiscRightAlignMenu ? MenuController.MenuAlignmentOption.Right : MenuController.MenuAlignmentOption.Left))
+            // Wide screens used to be forced to the left, and had that saved as the player's choice.
+            if (GetResourceKvpInt("vmenu_wide_right_restored") == 0)
             {
-                Notify.Error(CommonErrors.RightAlignedNotSupported);
-
-                // (re)set the default to left just in case so they don't get this error again in the future.
-                MenuController.MenuAlignment = MenuController.MenuAlignmentOption.Left;
-                MiscRightAlignMenu = false;
-                UserDefaults.MiscRightAlignMenu = false;
+                SetResourceKvpInt("vmenu_wide_right_restored", 1);
+                if (GetScreenAspectRatio(false) >= 1.888f)
+                {
+                    MiscRightAlignMenu = true;
+                    UserDefaults.MiscRightAlignMenu = true;
+                }
             }
+            MenuController.MenuAlignment = MiscRightAlignMenu ? MenuController.MenuAlignmentOption.Right : MenuController.MenuAlignmentOption.Left;
 
             // Create the menu.
             menu = new Menu(Game.Player.Name, "Misc Settings");
