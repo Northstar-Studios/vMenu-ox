@@ -488,7 +488,7 @@ namespace vMenuClient
         /// </summary>
         public static void SaveSettings()
         {
-            var prefs = new Dictionary<string, object>();
+            var prefs = new Dictionary<string, dynamic>();
             if (MainMenu.PlayerOptionsMenu != null)
             {
                 EveryoneIgnorePlayer = MainMenu.PlayerOptionsMenu.PlayerIsIgnored;

@@ -1,6 +1,6 @@
 -- Manifest data
 fx_version 'bodacious'
-games { 'gta5', 'gta5enhanced' }
+games { 'gta5' }
 
 description 'vMenu Fork - github.com/DukeOfCheese/vMenu-ox'
 version '3.0.0'

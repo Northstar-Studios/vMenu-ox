@@ -18,22 +18,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup NuGet
+        uses: NuGet/setup-nuget@v2
 
       - name: Restore packages
-        run: dotnet restore vMenu.sln
+        run: nuget restore vMenu.sln
 
       - name: Build solution
-        run: dotnet build vMenu.sln -c Release --no-restore -v minimal
-
-      - name: Drop .NET Framework-only files
-        shell: pwsh
-        run: Remove-Item build/vMenu/System.Numerics.dll -ErrorAction SilentlyContinue
+        run: msbuild vMenu.sln /p:Configuration=Release /verbosity:minimal
 
       - name: Verify build output
         shell: pwsh
@@ -41,11 +38,6 @@ jobs:
           foreach ($dll in 'vMenuClient.net.dll', 'vMenuServer.net.dll', 'MenuAPI.dll') {
             if (-not (Test-Path "build/vMenu/$dll")) { throw "Missing build output: $dll" }
           }
-          $nj = [Reflection.AssemblyName]::GetAssemblyName((Resolve-Path build/vMenu/Newtonsoft.Json.dll)).Version
-          if ($nj.Major -ne 13) { throw "Newtonsoft.Json in build is $nj, expected 13.x" }
-          # Must be the netstandard2.0 build: the net45 build needs System.Security.Permissions (absent on .NET 10).
-          if (-not (Select-String -Path build/vMenu/Newtonsoft.Json.dll -Pattern '.NETStandard,Version=v2.0' -SimpleMatch -Quiet)) { throw 'Newtonsoft.Json in build is not the netstandard2.0 build' }
-          if (Test-Path build/vMenu/netstandard.dll) { throw 'netstandard facades leaked into build output' }
 
       - name: Upload build
         uses: actions/upload-artifact@v7

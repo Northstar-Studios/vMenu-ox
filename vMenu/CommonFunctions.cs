@@ -17,7 +17,6 @@ using vMenuClient.menus;
 using static CitizenFX.Core.Native.API;
 using static CitizenFX.Core.UI.Screen;
 using static vMenuShared.PermissionsManager;
-using vMenuShared;
 
 namespace vMenuClient
 {
@@ -39,53 +38,78 @@ namespace vMenuClient
         //     return new Dictionary<string, string>();
         // }
         
-        private object VMenuExports => Exports["vMenu"];
-
         public async Task<string> GetCustomInput(string windowTitle, string defaultText, int maxInputLength)
         {
-            return ExportCaller.ToStr(await ExportCaller.InvokeAsync(VMenuExports, "inputDialog", windowTitle, defaultText, maxInputLength));
+            return await Exports["vMenu"].inputDialog(windowTitle, defaultText, maxInputLength);
         }
         public async Task<double> GetCustomSlider(string windowTitle, double defaultVal, double minimum, double maximum, double step)
         {
-            return ExportCaller.ToDouble(await ExportCaller.InvokeAsync(VMenuExports, "sliderDialog", windowTitle, defaultVal, minimum, maximum, step), defaultVal);
+            return await Exports["vMenu"].sliderDialog(windowTitle, defaultVal, minimum, maximum, step);
         }
         public async Task<string> GetCustomColourInput(int type)
         {
-            return ExportCaller.ToStr(await ExportCaller.InvokeAsync(VMenuExports, "colourDialog", type));
+            return await Exports["vMenu"].colourDialog(type);
         }
         public void SetPlayerClipboard(string text)
         {
-            ExportCaller.Invoke(VMenuExports, "copyToClipboard", text);
+            Exports["vMenu"].copyToClipboard(text);
         }
         public bool CanDoInteraction(string type)
         {
-            try { return ExportCaller.ToBool(ExportCaller.Invoke(VMenuExports, "canDoInteraction", type), true); }
-            catch { return true; }
+            return Exports["vMenu"].canDoInteraction(type);
+
         }
-        public void OxGiveWeapon(string spawnName, int tint) => ExportCaller.Invoke(VMenuExports, "oxGiveWeapon", spawnName, tint);
-        public void OxToggleWeapon(string spawnName, int tint) => ExportCaller.Invoke(VMenuExports, "oxToggleWeapon", spawnName, tint);
-        public void OxRemoveWeapon(string spawnName) => ExportCaller.Invoke(VMenuExports, "oxRemoveWeapon", spawnName);
-        public void OxGiveAllWeapons() => ExportCaller.Invoke(VMenuExports, "oxGiveAllWeapons");
-        public void OxRemoveAllWeapons() => ExportCaller.Invoke(VMenuExports, "oxRemoveAllWeapons");
-        public void OxRefillAmmo(string spawnName) => ExportCaller.Invoke(VMenuExports, "oxRefillAmmo", spawnName);
-        public void OxSetAllAmmo(int count) => ExportCaller.Invoke(VMenuExports, "oxSetAllAmmo", count);
-        public void OxToggleComponent(string spawnName, uint componentHash) => ExportCaller.Invoke(VMenuExports, "oxToggleComponent", spawnName, componentHash);
-        public void OxSetTint(string spawnName, int tint) => ExportCaller.Invoke(VMenuExports, "oxSetTint", spawnName, tint);
+        public void OxGiveWeapon(string spawnName, int tint)
+        {
+            Exports["vMenu"].oxGiveWeapon(spawnName, tint);
+        }
+        public void OxToggleWeapon(string spawnName, int tint)
+        {
+            Exports["vMenu"].oxToggleWeapon(spawnName, tint);
+        }
+        public void OxRemoveWeapon(string spawnName)
+        {
+            Exports["vMenu"].oxRemoveWeapon(spawnName);
+        }
+        public void OxGiveAllWeapons()
+        {
+            Exports["vMenu"].oxGiveAllWeapons();
+        }
+        public void OxRemoveAllWeapons()
+        {
+            Exports["vMenu"].oxRemoveAllWeapons();
+        }
+        public void OxRefillAmmo(string spawnName)
+        {
+            Exports["vMenu"].oxRefillAmmo(spawnName);
+        }
+        public void OxSetAllAmmo(int count)
+        {
+            Exports["vMenu"].oxSetAllAmmo(count);
+        }
+        public void OxToggleComponent(string spawnName, uint componentHash)
+        {
+            Exports["vMenu"].oxToggleComponent(spawnName, componentHash);
+        }
+        public void OxSetTint(string spawnName, int tint)
+        {
+            Exports["vMenu"].oxSetTint(spawnName, tint);
+        }
         public async Task<bool> LoadSharedOutfit()
         {
-            return ExportCaller.ToBool(await ExportCaller.InvokeAsync(VMenuExports, "loadSharedOutfit"));
+            return await Exports["vMenu"].loadSharedOutfit();
         }
         public async Task<bool> LoadSharedVehicle()
         {
-            return ExportCaller.ToBool(await ExportCaller.InvokeAsync(VMenuExports, "loadSharedVehicle"));
+            return await Exports["vMenu"].loadSharedVehicle();
         }
         public async Task<bool> LoadSharedLoadout()
         {
-            return ExportCaller.ToBool(await ExportCaller.InvokeAsync(VMenuExports, "loadSharedLoadout"));
+            return await Exports["vMenu"].loadSharedLoadout();
         }
         public async Task<bool> GetUserConfirmation(string windowTitle, string description)
         {
-            return ExportCaller.ToBool(await ExportCaller.InvokeAsync(VMenuExports, "getUserConfirmation", windowTitle, description));
+            return await Exports["vMenu"].getUserConfirmation(windowTitle, description);
         }
     }
 

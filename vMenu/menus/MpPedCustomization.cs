@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing.Imaging;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -1116,7 +1117,7 @@ namespace vMenuClient.menus
             inheritanceMenu.OnSliderPositionChange += (sender, item, oldPosition, newPosition, itemIndex) =>
             {
                 // Chris: We can't call `.Position` on the slider items here because it returns the value *prior* to the change
-                switch (item.ItemData as string)
+                switch (item.ItemData)
                 {
                     case "shape_mix":
                         _shapeMixValue = newPosition / 10f;
@@ -1818,9 +1819,8 @@ namespace vMenuClient.menus
                 }
                 else if (item == categoryBtn)
                 {
-                    var categoryData = (Tuple<List<string>, List<MenuItem.Icon>>)categoryBtn.ItemData;
-                    List<string> categoryNames = categoryData.Item1;
-                    List<MenuItem.Icon> categoryIcons = categoryData.Item2;
+                    List<string> categoryNames = categoryBtn.ItemData.Item1;
+                    List<MenuItem.Icon> categoryIcons = categoryBtn.ItemData.Item2;
                     currentCharacter.Category = categoryNames[newListIndex];
                     categoryBtn.RightIcon = categoryIcons[newListIndex];
                 }
@@ -2475,7 +2475,7 @@ namespace vMenuClient.menus
             };
 
             // Update category preview icon
-            manageSavedCharacterMenu.OnListIndexChange += (_, listItem, _, newSelectionIndex, _) => { if (listItem.ItemData is List<MenuItem.Icon> icons && newSelectionIndex >= 0 && newSelectionIndex < icons.Count) listItem.RightIcon = icons[newSelectionIndex]; };
+            manageSavedCharacterMenu.OnListIndexChange += (_, listItem, _, newSelectionIndex, _) => listItem.RightIcon = listItem.ItemData[newSelectionIndex];
 
             // Update character's category
             manageSavedCharacterMenu.OnListItemSelect += async (_, listItem, listIndex, _) =>
@@ -2590,7 +2590,7 @@ namespace vMenuClient.menus
                 // Select an old category
                 else
                 {
-                    currentCategory = (MpCharacterCategory)item.ItemData;
+                    currentCategory = item.ItemData;
                 }
 
                 bool isUncategorized = currentCategory.Name == "Uncategorized";

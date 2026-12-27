@@ -32,7 +32,7 @@ namespace vMenuServer
         /// Global log data function, only logs when debugging is enabled.
         /// </summary>
         /// <param name="data"></param>
-        public static void Log(object data, LogLevel level = LogLevel.none)
+        public static void Log(dynamic data, LogLevel level = LogLevel.none)
         {
             if (MainServer.DebugMode || level == LogLevel.error || level == LogLevel.warning)
             {
@@ -53,7 +53,7 @@ namespace vMenuServer
                 {
                     prefix = "^3[vMenu] [WARNING]^7 ";
                 }
-                Debug.WriteLine($"{prefix}[DEBUG LOG] {data}");
+                Debug.WriteLine($"{prefix}[DEBUG LOG] {data.ToString()}");
             }
         }
     }
@@ -194,8 +194,6 @@ namespace vMenuServer
         /// </summary>
         public MainServer()
         {
-            PlayerIdentifiersCompat.Exports = Exports;
-
             // name check
             if (GetCurrentResourceName() != "vMenu")
             {
@@ -216,7 +214,7 @@ namespace vMenuServer
                 EventHandlers.Add("vMenu:GetPlayerIdentifiers", new Action<int, NetworkCallbackDelegate>((TargetPlayer, CallbackFunction) =>
                 {
                     var data = new List<string>();
-                    PlayerIdentifiersCompat.Get(Players[TargetPlayer]).ForEach(e =>
+                    Players[TargetPlayer].Identifiers.ToList().ForEach(e =>
                     {
                         if (!e.Contains("ip:"))
                         {
@@ -445,7 +443,7 @@ namespace vMenuServer
                             {
                                 var ban = new BanManager.BanRecord(
                                     BanManager.GetSafePlayerName(p.Name),
-                                    PlayerIdentifiersCompat.Get(p),
+                                    p.Identifiers.ToList(),
                                     new DateTime(3000, 1, 1),
                                     reason,
                                     "Server Console",
@@ -1004,8 +1002,7 @@ namespace vMenuServer
                 return;
             }
 
-            object sourcePmsDisabledRaw = source.State.Get("vmenu_pms_disabled");
-            bool sourcePmsDisabled = sourcePmsDisabledRaw is bool sourcePmsDisabledVal && sourcePmsDisabledVal;
+            bool sourcePmsDisabled = source.State.Get("vmenu_pms_disabled") ?? false;
 
             if (sourcePmsDisabled)
             {
@@ -1021,8 +1018,7 @@ namespace vMenuServer
                 return;
             }
 
-            object targetPmsDisabledRaw = targetPlayer.State.Get("vmenu_pms_disabled");
-            bool targetPmsDisabled = targetPmsDisabledRaw is bool targetPmsDisabledVal && targetPmsDisabledVal;
+            bool targetPmsDisabled = targetPlayer.State.Get("vmenu_pms_disabled") ?? false;
 
             if (targetPmsDisabled)
             {

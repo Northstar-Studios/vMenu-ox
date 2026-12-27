@@ -37,11 +37,8 @@ AddEventHandler("playerConnecting", function(playerName, setKickReason, deferral
     TriggerEvent("vMenu:Internal:playerConnecting", playerId, playerName)
     
     -- Clean up deferrals after a timeout (in case player connects successfully)
-    -- Only clear our own entry: IDs are reused immediately on FiveM Enhanced.
     SetTimeout(30000, function()
-        if connectingDeferrals[playerId] == deferrals then
-            connectingDeferrals[playerId] = nil
-        end
+        connectingDeferrals[playerId] = nil
     end)
 end)
 

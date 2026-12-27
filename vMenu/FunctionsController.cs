@@ -60,7 +60,7 @@ namespace vMenuClient
         private readonly Dictionary<int, int> overheadColourCache = new();
 
         [EventHandler("vMenu:SyncOverheadNames")]
-        private void SyncOverheadNames(object cacheObj)
+        private void SyncOverheadNames(dynamic cacheObj)
         {
             overheadNamesCache.Clear();
             overheadColourCache.Clear();
