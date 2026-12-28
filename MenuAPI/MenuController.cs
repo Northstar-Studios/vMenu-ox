@@ -454,8 +454,13 @@ namespace MenuAPI
 #if FIVEM
             if (!Game.IsPaused && !IsPauseMenuRestarting() && IsScreenFadedIn() && !IsPlayerSwitchInProgress() && !Game.Player.IsDead && !DisableMenuButtons)
             {
+                // A negative key means there is no built-in key. The game reads it as control 0, which is V (next camera).
+                bool hasToggleKey = (int)MenuToggleKey >= 0;
                 if (IsAnyMenuOpen())
                 {
+                    if (!hasToggleKey)
+                        return;
+
                     Game.DisableControlThisFrame(0, MenuToggleKey);
                     if (Game.CurrentInputMode == InputMode.MouseAndKeyboard)
                     {
@@ -497,7 +502,7 @@ namespace MenuAPI
                             await Delay(0);
                         }
                     }
-                    else
+                    else if (hasToggleKey)
                     {
                         if ((Game.IsControlJustPressed(0, MenuToggleKey) || Game.IsDisabledControlJustPressed(0, MenuToggleKey)) && !Game.IsPaused && IsScreenFadedIn() && !Game.Player.IsDead && !IsPlayerSwitchInProgress() && !DontOpenAnyMenu)
                         {
