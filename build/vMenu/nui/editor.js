@@ -7,7 +7,7 @@
 
   let data = null;      // what there is to choose from
   let values = null;    // what the ped has now
-  let clothing = { labels: {}, staff: false };
+  let clothing = { labels: {} };
   let tab = null;
   let category = null;
   let search = '';
@@ -572,10 +572,6 @@
     if (c.kind === 'part') {
       ui.live.textures = section('Textures', el('div', 'ed-textures'));
       parts.push(ui.live.textures);
-      if (clothing.staff) {
-        ui.live.staff = staffLabels(c);
-        parts.push(ui.live.staff);
-      }
     } else if (c.kind === 'parent') {
       ui.live.shape = slider({ label: 'Face shape', low: 'Father', high: 'Mother', value: values.shape }, (v) => changeSoon('shape', 0, v));
       ui.live.skin = slider({ label: 'Skin tone', low: 'Father', high: 'Mother', value: values.skin }, (v) => changeSoon('skin', 0, v));
@@ -636,40 +632,6 @@
     holder.childNodes.forEach((n, i) => flag(n, 'on', i === texture));
   }
 
-  /** Staff can name clothes and tag them, for everyone. */
-  function staffLabels(c) {
-    const name = el('input');
-    const tag = el('input');
-    Object.assign(name, { maxLength: 32, placeholder: 'Name' });
-    Object.assign(tag, { maxLength: 12, placeholder: 'Tag, like LEO' });
-    const form = el('form', 'ed-staff', name, tag, el('button', 'ed-wide', 'Save for everyone'));
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const { value } = values.parts[c.id];
-      const label = { name: name.value.trim(), tag: tag.value.trim().toUpperCase() };
-      const key = keyOf(c.id, value);
-      if (label.name || label.tag) clothing.labels[key] = label;
-      else delete clothing.labels[key];
-      post('clothingLabel', { key, ...label });
-      sound('select');
-      document.activeElement.blur();
-      drawTiles();
-      refresh();
-      scrollToWorn();
-    });
-    const node = section('Staff label', form);
-    let shown = null;
-    node.set = (value) => {
-      node.hidden = value === (c.none ?? -1);
-      if (shown === value) return;
-      shown = value;
-      const label = labelOf(c.id, value);
-      name.value = label?.name || '';
-      tag.value = label?.tag || '';
-    };
-    return node;
-  }
-
   /** Brings everything on screen in line with the ped. */
   function refresh() {
     const c = category;
@@ -680,7 +642,6 @@
     const { live } = ui;
     if (c.kind === 'part') {
       drawTextures(values.parts[c.id]);
-      live.staff?.set(values.parts[c.id].value);
     } else if (c.kind === 'parent') {
       live.shape.set(values.shape);
       live.skin.set(values.skin);
@@ -943,7 +904,7 @@
   }
 
   async function setClothing(message) {
-    clothing = { labels: message.labels && !Array.isArray(message.labels) ? message.labels : {}, staff: !!message.staff };
+    clothing = { labels: message.labels && !Array.isArray(message.labels) ? message.labels : {} };
     const stamp = String(message.stamp || 0);
     if (localStorage.getItem(STAMP) !== stamp) {
       shots.clear();

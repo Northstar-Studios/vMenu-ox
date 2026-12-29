@@ -63,11 +63,6 @@ RegisterNetEvent('vMenu:clothing:got', function(id, pictures)
     cb({ pictures = pictures })
 end)
 
-RegisterNUICallback('clothingLabel', function(data, cb)
-    cb('ok')
-    TriggerServerEvent('vMenu:clothing:label', data.key, data.name, data.tag)
-end)
-
 -- /clothingpictures [male|female|test] [redo] photographs every texture of every item of clothing. A group of
 -- mannequins stands high above the player, each wearing something else, before a wall that is blue for one
 -- picture and red for the next. From the difference the page knows exactly what to cut out, even of thin cloth.

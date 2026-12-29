@@ -1,5 +1,5 @@
 // Pictures and names of clothes for the character editor. Pictures are files in clothes/, names and tags
-// are in config/clothing.json. Both are made by staff in game. Players don't download the pictures up front:
+// are in config/clothing.json. Staff make the pictures in game. Players don't download the pictures up front:
 // the editor asks for the ones it is about to show.
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,6 @@ const root = GetResourcePath(GetCurrentResourceName());
 const PICTURES = path.join(root, 'clothes');
 const LABELS = path.join(root, 'config', 'clothing.json');
 const STAMP = path.join(PICTURES, 'made-again.txt'); // when a picture was last replaced
-const KEY = /^[mf]_[cp]\d{1,2}_\d{1,4}$/;
 // Sex, kind, add-on, number within the add-on, texture: m_c11_eup_pack_12_3
 const PICTURE = /^[mf]_[cp]\d{1,2}_\w{0,64}_\d{1,4}_\d{1,3}$/;
 const MAX_PICTURE = 80 * 1024;
@@ -46,30 +45,13 @@ try {
   if (fs.existsSync(LABELS)) labels = JSON.parse(fs.readFileSync(LABELS, 'utf8'));
 } catch (error) {
   console.error(`[vMenu] config/clothing.json could not be read, so clothes have no names: ${error.message}`);
-  labels = null;
 }
 
 const isStaff = (src) => IsPlayerAceAllowed(String(src), 'command.clothingpictures') || IsPlayerAceAllowed(String(src), 'vMenu.Everything');
-const text = (value, length) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, length) : '');
 
 onNet('vMenu:clothing:load', () => {
   const src = global.source;
-  emitNet('vMenu:clothing:loaded', src, { stamp, labels: labels || {}, staff: isStaff(src) && !!labels });
-});
-
-onNet('vMenu:clothing:label', (key, name, tag) => {
-  const src = global.source;
-  if (!isStaff(src) || !labels || typeof key !== 'string' || !KEY.test(key)) return;
-  const label = { name: text(name, 32), tag: text(tag, 12).toUpperCase() };
-  if (label.name || label.tag) labels[key] = label;
-  else delete labels[key];
-  try {
-    const sorted = Object.fromEntries(Object.entries(labels).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })));
-    fs.writeFileSync(LABELS, `${JSON.stringify(sorted, null, 2)}\n`);
-  } catch (error) {
-    console.error(`[vMenu] config/clothing.json could not be saved: ${error.message}`);
-    emitNet('vMenu:clothing:refused', src, 'The server could not save that name.');
-  }
+  emitNet('vMenu:clothing:loaded', src, { stamp, labels });
 });
 
 onNet('vMenu:clothing:start', (what, redo) => {
