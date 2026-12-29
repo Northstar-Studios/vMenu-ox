@@ -655,16 +655,16 @@ namespace vMenuClient.menus
         // How far above the ped's middle to look, how many metres fit in the picture, and which side is shown.
         private static readonly Dictionary<string, Shot> Shots = new()
         {
-            ["body"] = new(-0.04f, 2.15f),
-            ["head"] = new(0.68f, 0.46f),
-            ["upper"] = new(0.32f, 1.05f),
-            ["back"] = new(0.32f, 1.05f, 180f),
-            ["lower"] = new(-0.45f, 1.25f),
-            ["feet"] = new(-0.84f, 0.6f),
-            ["leftArm"] = new(0.15f, 0.95f, -70f),
-            ["rightArm"] = new(0.15f, 0.95f, 70f),
-            ["leftLeg"] = new(-0.45f, 1.2f, -60f),
-            ["rightLeg"] = new(-0.45f, 1.2f, 60f),
+            ["body"] = new(-0.04f, 2.7f),
+            ["head"] = new(0.6f, 0.95f),
+            ["upper"] = new(0.16f, 1.95f),
+            ["back"] = new(0.16f, 1.95f, 180f),
+            ["lower"] = new(-0.3f, 2.0f),
+            ["feet"] = new(-0.62f, 1.25f),
+            ["leftArm"] = new(0.14f, 1.6f, -70f),
+            ["rightArm"] = new(0.14f, 1.6f, 70f),
+            ["leftLeg"] = new(-0.4f, 1.8f, -60f),
+            ["rightLeg"] = new(-0.4f, 1.8f, 60f),
             ["photo"] = new(0.57f, 0.68f),
         };
 
@@ -682,11 +682,11 @@ namespace vMenuClient.menus
             return new Vector3(-(float)Math.Sin(angle), (float)Math.Cos(angle), 0f);
         }
 
-        internal void SetView(string name)
+        internal void SetView(string name, bool keepZoom = false)
         {
             if (!Shots.TryGetValue(name ?? "", out var shot)) return;
             _shot = shot;
-            _zoom = 1f;
+            if (!keepZoom) _zoom = 1f;
             _lift = _shift = 0f;
             // The shortest way round, and never several turns back.
             _turn = shot.Turn + ((float)Math.Round((_turn - shot.Turn) / 360f) * 360f);
@@ -695,7 +695,7 @@ namespace vMenuClient.menus
         internal void MoveView(float turn, float zoom, float lift, float shift, float middle)
         {
             _turn += turn;
-            _zoom = MathUtil.Clamp(_zoom * zoom, 0.45f, 2.2f);
+            _zoom = MathUtil.Clamp(_zoom * zoom, 0.3f, 2.2f);
             _lift = MathUtil.Clamp(_lift + (lift * _shot.Size), -1.1f, 1.1f);
             _shift = MathUtil.Clamp(_shift + (shift * _shot.Size), -0.8f, 0.8f);
             if (middle > 0f && middle < 1f) _middle = middle;
@@ -776,8 +776,8 @@ namespace vMenuClient.menus
                 SetCamCoord(_camera, from.X, from.Y, from.Z);
                 SetCamRot(_camera, 0f, 0f, _side + 180f, 2);
 
-                Light(at + (towards * 1.7f) + (right * 0.9f), 0.9f, 255, 241, 224, 4f, 1.3f);
-                Light(at + (towards * 1.4f) - (right * 1.2f), 0.5f, 214, 226, 255, 3.4f, 0.7f);
+                Light(at + (towards * 1.7f) + (right * 0.9f), 0.9f, 255, 255, 255, 4f, 0.7f);
+                Light(at + (towards * 1.4f) - (right * 1.2f), 0.5f, 255, 255, 255, 3.4f, 0.35f);
                 if (_backdrop) Backdrop(at - (towards * 0.9f), right);
 
                 if (GetGameTimer() > nextLook)
@@ -838,7 +838,7 @@ namespace vMenuClient.menus
             });
             Listen("editorView", data =>
             {
-                if (data.ContainsKey("name")) Editor.SetView(Text(data, "name"));
+                if (data.ContainsKey("name")) Editor.SetView(Text(data, "name"), !data.ContainsKey("reset"));
                 var zoom = Number(data, "zoom");
                 Editor.MoveView(Number(data, "turn"), zoom > 0f ? zoom : 1f, Number(data, "lift"), Number(data, "shift"), Number(data, "middle"));
                 return new { ok = true };

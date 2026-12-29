@@ -205,7 +205,7 @@
   function middle() {
     return (ui.left.getBoundingClientRect().right + ui.right.getBoundingClientRect().left) / 2 / innerWidth;
   }
-  const lookAt = (name) => send('editorView', { name, middle: middle() }).catch(() => {});
+  const lookAt = (name, reset) => send('editorView', { name, middle: middle(), ...(reset && { reset }) }).catch(() => {});
 
   function pick(c, value, texture = 0) {
     if (c.kind === 'tattoo') change('tattoo', c.index, value);
@@ -751,7 +751,7 @@
     } else if (e.repeat) return;
     else if (e.key === 'q' || e.key === 'Q') ui.turn(-1);
     else if (e.key === 'e' || e.key === 'E') ui.turn(1);
-    else if (e.key === 'f' || e.key === 'F') lookAt(category.view);
+    else if (e.key === 'f' || e.key === 'F') lookAt(category.view, true);
     else if (e.key === '/') {
       e.preventDefault();
       ui.search.focus();
