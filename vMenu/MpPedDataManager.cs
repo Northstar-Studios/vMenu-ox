@@ -9,11 +9,14 @@ namespace vMenuClient
         public struct DrawableVariations
         {
             public Dictionary<int, KeyValuePair<int, int>> clothes;
+            // What each item is called, see ClothingNames. The numbers above move when clothes are added.
+            public Dictionary<int, string> names;
         }
 
         public struct PropVariations
         {
             public Dictionary<int, KeyValuePair<int, int>> props;
+            public Dictionary<int, string> names;
         }
 
         public struct FaceShapeFeatures

@@ -62,6 +62,9 @@ opens it, answers every change with how the ped looks now, and moves the camera.
   and `test` only shows a few of each kind on screen. It needs the ace
   `command.clothingpictures`. No restart is needed: the editor asks the server for the pictures it is about to show.
 
+- Saved characters, saved peds and outfit codes remember their clothes by name (the pack and the item's number within it, `vMenu/ClothingNames.cs`)
+  and look up the menu number when worn. Old saves get names once, when their owner next joins.
+
 ## Notes / TODO
 
 - Menu side defaults to right (`MenuNui.Side`); accent defaults to NSRP blue

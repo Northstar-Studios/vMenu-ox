@@ -12,6 +12,49 @@ local function isValidComp(ped, comp, drawable, texture)
     return true
 end
 
+-- The number of an item moves when clothes are added before it, but its name does not: its pack and its number
+-- within that pack, like "mp_m_eup/12". vMenu/ClothingNames.cs does the same for saves.
+local function nameOf(ped, prop, slot, number)
+    if number < 0 or number >= (prop and GetNumberOfPedPropDrawableVariations or GetNumberOfPedDrawableVariations)(ped, slot) then return end
+    local pack = (prop and GetPedCollectionNameFromProp or GetPedCollectionNameFromDrawable)(ped, slot, number) or ''
+    local item = (prop and GetPedCollectionLocalIndexFromProp or GetPedCollectionLocalIndexFromDrawable)(ped, slot, number)
+    if item >= 0 then return ('%s/%d'):format(pack, item) end
+end
+
+--- The number the item has now, or -1 when it is not on the server. Codes from before there were names only have the number.
+local function numberOf(ped, prop, slot, part)
+    if not part.Name then return part.Item end
+    local pack, item = part.Name:match('^(.*)/(%d+)$')
+    if not pack then return -1 end
+    local number = (prop and GetPedPropGlobalIndexFromCollection or GetPedDrawableGlobalIndexFromCollection)(ped, slot, pack, tonumber(item))
+    return nameOf(ped, prop, slot, number) == part.Name and number or -1
+end
+
+--- Puts a shared outfit on, and turns the numbers in it into today's.
+local function wear(ped, outfit)
+    for k, v in pairs(outfit.Clothes) do
+        local comp = tonumber(k)
+        v.Item = numberOf(ped, false, comp, v)
+        if isValidComp(ped, comp, v.Item, v.Texture) then
+            v.Name = nameOf(ped, false, comp, v.Item)
+            SetPedComponentVariation(ped, comp, v.Item, v.Texture, 0)
+        else
+            lib.print.warn(("Invalid clothing: comp %s drawable %s texture %s name %s"):format(comp, v.Item, v.Texture, v.Name))
+        end
+    end
+
+    for k, v in pairs(outfit.Props) do
+        local slot = tonumber(k)
+        v.Item = numberOf(ped, true, slot, v)
+        if v.Item >= 0 then
+            v.Name = nameOf(ped, true, slot, v.Item)
+            SetPedPropIndex(ped, slot, v.Item, v.Texture, true)
+        else
+            ClearPedProp(ped, slot)
+        end
+    end
+end
+
 ---@class loadSharedOutfit
 exports("loadSharedOutfit", function()
     if Cooldown then
@@ -59,24 +102,15 @@ exports("loadSharedOutfit", function()
 
     local charData = json.decode(charJson)
 
-    for k, v in pairs(validData.Clothes) do
-        local comp = tonumber(k)
-        if isValidComp(cache.ped, comp, v.Item, v.Texture) then
-            SetPedComponentVariation(cache.ped, comp, v.Item, v.Texture, 0)
-        else
-            lib.print.warn(("Invalid clothing: comp %s drawable %s texture %s"):format(comp, v.Item, v.Texture))
-        end
-    end
-
-    for k, v in pairs(validData.Props) do
-        SetPedPropIndex(cache.ped, tonumber(k), v.Item, v.Texture, true)
-    end
+    wear(cache.ped, validData)
 
     charData.DrawableVariations = charData.DrawableVariations or {}
     charData.DrawableVariations.clothes = charData.DrawableVariations.clothes or {}
+    charData.DrawableVariations.names = charData.DrawableVariations.names or {}
 
     charData.PropVariations = charData.PropVariations or {}
     charData.PropVariations.props = charData.PropVariations.props or {}
+    charData.PropVariations.names = charData.PropVariations.names or {}
 
     for k, v in pairs(validData.Clothes) do
         local key = tostring(k)
@@ -86,6 +120,7 @@ exports("loadSharedOutfit", function()
 
         charData.DrawableVariations.clothes[key].Key = v.Item
         charData.DrawableVariations.clothes[key].Value = v.Texture
+        charData.DrawableVariations.names[key] = v.Name
     end
 
     for k, v in pairs(validData.Props) do
@@ -96,7 +131,12 @@ exports("loadSharedOutfit", function()
 
         charData.PropVariations.props[key].Key = v.Item
         charData.PropVariations.props[key].Value = v.Texture
+        charData.PropVariations.names[key] = v.Name
     end
+
+    -- An empty table would be written as a list, which vMenu can't read back.
+    if not next(charData.DrawableVariations.names) then charData.DrawableVariations.names = nil end
+    if not next(charData.PropVariations.names) then charData.PropVariations.names = nil end
 
     SetResourceKvp(format("mp_ped_%s", newName), json.encode(charData))
     
@@ -121,18 +161,7 @@ exports("loadOutfitFromCode", function(outfitCode)
 
     local validData = json.decode(Valid)
 
-    for k, v in pairs(validData.Clothes) do
-        local comp = tonumber(k)
-        if isValidComp(cache.ped, comp, v.Item, v.Texture) then
-            SetPedComponentVariation(cache.ped, comp, v.Item, v.Texture, 0)
-        else
-            lib.print.warn(("Invalid clothing: comp %s drawable %s texture %s"):format(comp, v.Item, v.Texture))
-        end
-    end
-
-    for k, v in pairs(validData.Props) do
-        SetPedPropIndex(PlayerPedId(), k, v.Item, v.Texture, true)
-    end
+    wear(PlayerPedId(), validData)
 
     return true
 end)
@@ -174,12 +203,13 @@ AddEventHandler("vMenu:Outfits:GenerateCode", function(name)
         Clothes = {},
         Props = {}
     }
+    local clothes, props = Data.DrawableVariations.names or {}, Data.PropVariations.names or {}
     for k, v in pairs(Data.DrawableVariations.clothes) do
-        ToSave.Clothes[k] = { Item = v.Key, Texture = v.Value }
+        ToSave.Clothes[k] = { Item = v.Key, Texture = v.Value, Name = clothes[k] }
     end
 
     for k, v in pairs(Data.PropVariations.props) do
-        ToSave.Props[k] = { Item = v.Key, Texture = v.Value }
+        ToSave.Props[k] = { Item = v.Key, Texture = v.Value, Name = props[k] }
     end
 
     local Generated, errorMessage = lib.callback.await("vMenu:Outfits:Generate", false, ToSave)

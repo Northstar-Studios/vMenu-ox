@@ -200,6 +200,7 @@ namespace vMenuClient.menus
                 SetPedEyeColor(Game.PlayerPed.Handle, 0);
                 ClearAllPedProps(Game.PlayerPed.Handle);
 
+                currentCharacter = ClothingNames.Resolve(currentCharacter, Game.PlayerPed.Handle);
                 await AppySavedDataToPed(currentCharacter, Game.PlayerPed.Handle);
             }
 
@@ -1039,6 +1040,8 @@ namespace vMenuClient.menus
         private MultiplayerPedData ReplacePedDataClothing(MultiplayerPedData character)
         {
             int handle = Game.PlayerPed.Handle;
+            character.DrawableVariations.names = null;
+            character.PropVariations.names = null;
 
             // Drawables
             for (int i = 0; i < 12; i++)
@@ -1055,6 +1058,7 @@ namespace vMenuClient.menus
                 character.PropVariations.props[i] = new KeyValuePair<int, int>(prop, texture);
             }
 
+            ClothingNames.Fill(handle, ref character);
             return character;
         }
 
@@ -1164,6 +1168,8 @@ namespace vMenuClient.menus
 
         internal async Task AppySavedDataToPed(MultiplayerPedData character, int pedHandle)
         {
+            character = ClothingNames.Resolve(character, pedHandle);
+
             #region headblend
             PedHeadBlendData data = character.PedHeadBlendData;
             SetPedHeadBlendData(pedHandle, data.FirstFaceShape, data.SecondFaceShape, data.ThirdFaceShape, data.FirstSkinTone, data.SecondSkinTone, data.ThirdSkinTone, data.ParentFaceShapePercent, data.ParentSkinTonePercent, 0f, data.IsParentInheritance);

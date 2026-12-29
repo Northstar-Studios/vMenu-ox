@@ -2414,6 +2414,9 @@ namespace vMenuClient
             public Dictionary<int, int> propTextures;
             public Dictionary<int, int> drawableVariations;
             public Dictionary<int, int> drawableVariationTextures;
+            // What the clothes are called, see ClothingNames.
+            public Dictionary<int, string> propNames;
+            public Dictionary<int, string> drawableNames;
         };
         #endregion
 
@@ -2494,13 +2497,14 @@ namespace vMenuClient
                     var ped = Game.PlayerPed.Handle;
                     for (var drawable = 0; drawable < 21; drawable++)
                     {
-                        SetPedComponentVariation(ped, drawable, pedCustomizationOptions.drawableVariations[drawable],
-                            pedCustomizationOptions.drawableVariationTextures[drawable], 1);
+                        var number = ClothingNames.Current(ped, false, drawable, pedCustomizationOptions.drawableVariations[drawable], pedCustomizationOptions.drawableNames);
+                        if (number < 0 && pedCustomizationOptions.drawableVariations[drawable] >= 0) continue; // not on the server any more
+                        SetPedComponentVariation(ped, drawable, number, pedCustomizationOptions.drawableVariationTextures[drawable], 1);
                     }
 
                     for (var i = 0; i < 21; i++)
                     {
-                        var prop = pedCustomizationOptions.props[i];
+                        var prop = ClothingNames.Current(ped, true, i, pedCustomizationOptions.props[i], pedCustomizationOptions.propNames);
                         var propTexture = pedCustomizationOptions.propTextures[i];
                         if (prop == -1 || propTexture == -1)
                         {
@@ -2614,6 +2618,7 @@ namespace vMenuClient
                 }
                 data.props = props;
                 data.propTextures = propTextures;
+                ClothingNames.Fill(ped, ref data);
 
                 data.isMpPed = model == (uint)GetHashKey("mp_f_freemode_01") || model == (uint)GetHashKey("mp_m_freemode_01");
                 if (data.isMpPed)
