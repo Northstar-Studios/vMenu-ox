@@ -74,7 +74,12 @@ window.GameView = (() => {
     return [...pixel.slice(0, 3)];
   }
 
-  const pixels = (picture) => picture.getContext('2d').getImageData(0, 0, picture.width, picture.height).data;
+  // The mannequins with nothing on are compared with every group, so what was read is kept.
+  const known = new WeakMap();
+  function pixels(picture) {
+    if (!known.has(picture)) known.set(picture, picture.getContext('2d').getImageData(0, 0, picture.width, picture.height).data);
+    return known.get(picture);
+  }
 
   /**
    * How much of the wall is hidden at every pixel, 0 to 1. What stands in front of two walls of different
