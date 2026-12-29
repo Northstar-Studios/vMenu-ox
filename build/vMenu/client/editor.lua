@@ -42,17 +42,40 @@ RegisterNetEvent('vMenu:clothing:loaded', function(clothing)
     SendNUIMessage(clothing)
 end)
 
+local asked, asking = 0, {}
+
+RegisterNUICallback('clothingWanted', function(data, cb)
+    asked = asked + 1
+    local id = asked
+    asking[id] = cb
+    TriggerServerEvent('vMenu:clothing:get', id, data.names)
+    SetTimeout(10000, function()
+        if not asking[id] then return end
+        asking[id] = nil
+        cb({ pictures = {} })
+    end)
+end)
+
+RegisterNetEvent('vMenu:clothing:got', function(id, pictures)
+    local cb = asking[id]
+    if not cb then return end
+    asking[id] = nil
+    cb({ pictures = pictures })
+end)
+
 RegisterNUICallback('clothingLabel', function(data, cb)
     cb('ok')
     TriggerServerEvent('vMenu:clothing:label', data.key, data.name, data.tag)
 end)
 
--- /clothingpictures [male|female] [redo] photographs every item of clothing on a ped of its own, high
--- above the player, in front of a green wall that the page removes. Staff only; the server checks.
+-- /clothingpictures [male|female] [redo] photographs every texture of every item of clothing on a
+-- mannequin of its own, high above the player, in front of a green wall. The page takes away the wall and
+-- the head, which cannot be hidden, by comparing with a picture of the mannequin wearing nothing.
+-- Pictures that exist are skipped, so after adding clothes it only makes the new ones. Staff only.
 
 local BODIES = {
-    m = { model = `mp_m_freemode_01`, blend = 0, base = { [3] = 15, [4] = 61, [6] = 34, [8] = 15, [11] = 15 } },
-    f = { model = `mp_f_freemode_01`, blend = 21, base = { [3] = 15, [4] = 17, [6] = 35, [8] = 14, [11] = 18 } },
+    m = { model = `mp_m_freemode_01`, blend = 0, pose = 'move_m@generic' },
+    f = { model = `mp_f_freemode_01`, blend = 21, pose = 'move_f@generic' },
 }
 
 -- How far above the ped's middle to look, how many metres to show, and which way the ped is turned.
@@ -65,12 +88,13 @@ local SHOTS = {
 
 local FOV = 30.0
 local working = false
-local answered
+local answered, seen
 
 RegisterNUICallback('clothingPicture', function(data, cb)
     cb('ok')
-    TriggerServerEvent('vMenu:clothing:picture', data.key, data.image)
-    answered = data.key
+    -- Slowly enough for the server not to mind.
+    if data.image then TriggerLatentServerEvent('vMenu:clothing:picture', 1000000, data.key, data.image) end
+    answered, seen = data.key, data.image and true or false
 end)
 
 local function ahead(heading)
@@ -89,34 +113,94 @@ local function wall(at, right)
     end
 end
 
-local function dress(ped, body)
+local function undress(ped)
     ClearAllPedProps(ped)
-    for i = 0, 11 do SetPedComponentVariation(ped, i, body.base[i] or 0, 0, 0) end
+    for _, i in ipairs({ 2, 3, 4, 6, 8, 11 }) do SetPedComponentVariation(ped, i, -1, 0, 0) end
+    for _, i in ipairs({ 0, 1, 5, 7, 9, 10 }) do SetPedComponentVariation(ped, i, 0, 0, 0) end
+end
+
+--- Puts one thing on and waits until it has loaded.
+local function wear(ped, kind, index, value, texture)
+    local limit = GetGameTimer() + 2000
+    if kind == 'c' then
+        SetPedPreloadVariationData(ped, index, value, texture)
+        while not HasPedPreloadVariationDataFinished(ped) and GetGameTimer() < limit do Wait(0) end
+        SetPedComponentVariation(ped, index, value, texture, 0)
+        ReleasePedPreloadVariationData(ped)
+    else
+        SetPedPreloadPropData(ped, index, value, texture)
+        while not HasPedPreloadPropDataFinished(ped) and GetGameTimer() < limit do Wait(0) end
+        SetPedPropIndex(ped, index, value, texture, true)
+        ReleasePedPreloadPropData(ped)
+    end
+    Wait(0)
+    while not HaveAllStreamingRequestsCompleted(ped) and GetGameTimer() < limit do Wait(0) end
+end
+
+--- Has the page take a picture. Returns whether there was anything on it.
+local function shoot(key, done, total)
+    -- The picture reaches the page a few frames later.
+    Wait(60)
+    answered = nil
+    SendNUIMessage({ action = 'clothingShot', key = key, done = done, total = total })
+    local limit = GetGameTimer() + 2000
+    while answered ~= key and GetGameTimer() < limit do Wait(0) end
+    return answered == key and seen
+end
+
+--- What to photograph: every item first, then their other textures, so that a run that is stopped is useful.
+local function findJobs(sexes, peds, have)
+    local first, rest, looked = {}, {}, 0
+    for _, sex in ipairs(sexes) do
+        local ped = peds[sex]
+        for _, shot in ipairs(SHOTS) do
+            local component, index = shot[1] == 'c', shot[2]
+            local count = component and GetNumberOfPedDrawableVariations(ped, index) or GetNumberOfPedPropDrawableVariations(ped, index)
+            for i = 0, count - 1 do
+                -- The add-on and the number within it, which stay the same when other clothes are added.
+                local addon = component and GetPedCollectionNameFromDrawable(ped, index, i) or not component and GetPedCollectionNameFromProp(ped, index, i) or ''
+                local number = component and GetPedCollectionLocalIndexFromDrawable(ped, index, i) or not component and GetPedCollectionLocalIndexFromProp(ped, index, i) or i
+                local textures = component and GetNumberOfPedTextureVariations(ped, index, i) or not component and GetNumberOfPedPropTextureVariations(ped, index, i) or 1
+                for texture = 0, math.max(textures, 1) - 1 do
+                    local key = ('%s_%s%d_%s_%d_%d'):format(sex, shot[1], index, addon:gsub('[^%w_]', '_'), number, texture)
+                    if not have[key] then
+                        local list = texture == 0 and first or rest
+                        list[#list + 1] = { key = key, sex = sex, shot = shot, value = i, texture = texture }
+                    end
+                end
+                looked = looked + 1
+                if looked % 400 == 0 then Wait(0) end
+            end
+        end
+    end
+    table.move(rest, 1, #rest, #first + 1, first)
+    return first
 end
 
 local function photograph(sexes, have)
-    local jobs = {}
     local spot = GetEntityCoords(PlayerPedId()) + vector3(0.0, 0.0, 120.0)
     local peds = {}
     for _, sex in ipairs(sexes) do
         local body = BODIES[sex]
         lib.requestModel(body.model, 10000)
+        lib.requestAnimDict(body.pose, 10000)
         local ped = CreatePed(4, body.model, spot.x, spot.y, spot.z, 0.0, false, false)
         SetModelAsNoLongerNeeded(body.model)
         FreezeEntityPosition(ped, true)
         SetEntityInvincible(ped, true)
         SetEntityVisible(ped, false, false)
         SetBlockingOfNonTemporaryEvents(ped, true)
+        SetPedCanPlayAmbientAnims(ped, false)
         SetPedHeadBlendData(ped, body.blend, body.blend, 0, 0, 0, 0, 0.5, 0.5, 0.0, false)
+        undress(ped)
+        -- Perfectly still, so that two pictures only differ by what is worn.
+        TaskPlayAnim(ped, body.pose, 'idle', 8.0, -8.0, -1, 1, 0.0, false, false, false)
+        Wait(200)
+        SetEntityAnimSpeed(ped, body.pose, 'idle', 0.0)
+        RemoveAnimDict(body.pose)
         peds[sex] = ped
-        for _, shot in ipairs(SHOTS) do
-            local count = shot[1] == 'c' and GetNumberOfPedDrawableVariations(ped, shot[2]) or GetNumberOfPedPropDrawableVariations(ped, shot[2])
-            for i = 0, count - 1 do
-                local key = ('%s_%s%d_%d'):format(sex, shot[1], shot[2], i)
-                if not have[key] then jobs[#jobs + 1] = { key = key, sex = sex, shot = shot, value = i } end
-            end
-        end
     end
+    local jobs = findJobs(sexes, peds, have)
 
     local cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
     SetCamFov(cam, FOV)
@@ -144,29 +228,26 @@ local function photograph(sexes, have)
         end
     end)
 
-    local held, taken = 0, 0
+    local held, taken, since = 0, 0, 0
     for index, job in ipairs(jobs) do
-        local body, ped, shot = BODIES[job.sex], peds[job.sex], job.shot
-        if not current or current.sex ~= job.sex then
+        local ped, shot = peds[job.sex], job.shot
+        -- The light changes during a long run, so the mannequin with nothing on is photographed again now and then.
+        if not current or current.sex ~= job.sex or current.shot ~= shot or since >= 60 then
             for sex, other in pairs(peds) do SetEntityVisible(other, sex == job.sex, false) end
+            current, since = job, 0
+            undress(ped)
+            Wait(200)
+            shoot('nothing', index - 1, #jobs)
         end
-        current = job
-        dress(ped, body)
-        if shot[1] == 'c' then
-            SetPedComponentVariation(ped, shot[2], job.value, 0, 0)
-        else
-            SetPedPropIndex(ped, shot[2], job.value, 0, true)
+        since = since + 1
+        wear(ped, shot[1], shot[2], job.value, job.texture)
+        local ok = shoot(job.key, index, #jobs)
+        if not ok then
+            -- Some items are empty. Others only needed longer to load.
+            Wait(250)
+            ok = shoot(job.key, index, #jobs)
         end
-
-        local limit = GetGameTimer() + 2000
-        Wait(50)
-        while not HaveAllStreamingRequestsCompleted(ped) and GetGameTimer() < limit do Wait(0) end
-        Wait(60)
-        answered = nil
-        SendNUIMessage({ action = 'clothingShot', key = job.key, done = index, total = #jobs })
-        limit = GetGameTimer() + 2000
-        while answered ~= job.key and GetGameTimer() < limit do Wait(0) end
-        if answered == job.key then taken = taken + 1 end
+        if ok then taken = taken + 1 end
 
         held = IsControlPressed(0, 177) and held + 1 or 0
         if held >= 3 or IsEntityDead(PlayerPedId()) then break end
@@ -182,7 +263,7 @@ local function photograph(sexes, have)
         type = 'success',
         title = 'Clothing pictures',
         description = #jobs == 0 and 'Every item already has a picture.'
-            or ('%d of %d taken. Restart vMenu so that everyone gets them.'):format(taken, #jobs),
+            or ('%d of %d taken. Everyone sees them the next time they open the editor.'):format(taken, #jobs),
         duration = 9000,
     })
 end
@@ -206,12 +287,6 @@ RegisterNetEvent('vMenu:clothing:begin', function(sexes, pictures)
         lib.print.error('Clothing pictures stopped:', problem)
     end
 end)
-
--- The menu keeps its own pictures of clothes on every player's PC. This makes them again, after changing EUP files.
-RegisterCommand('clothingrefresh', function()
-    SendNUIMessage({ action = 'clothingForget' })
-    lib.notify({ type = 'success', title = 'Clothing', description = 'The pictures of clothes will be made again.' })
-end, false)
 
 RegisterNetEvent('vMenu:clothing:refused', function(message)
     lib.notify({ type = 'error', title = 'Clothing', description = message })

@@ -33,7 +33,6 @@ files {
     'nui/editor.js',
     'nui/gameview.js',
     'nui/icons.js',
-    'nui/clothes/*',
     'nui/fonts/*.woff2',
     'nui/sounds/*.wav',
     'images/*.png'

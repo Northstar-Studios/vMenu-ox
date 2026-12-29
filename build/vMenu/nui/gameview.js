@@ -32,8 +32,8 @@ window.GameView = (() => {
     gl.vertexAttribPointer(gl.getAttribLocation(program, 'at'), 2, gl.FLOAT, false, 0, 0);
   }
 
-  /** Part of the screen as a picture of this size: the middle, or { x, y, width, height } in pixels. */
-  function take(width, height, from) {
+  /** The middle of the screen as a picture of this size. */
+  function take(width, height) {
     if (!gl) start();
     gl.canvas.width = innerWidth;
     gl.canvas.height = innerHeight;
@@ -45,25 +45,7 @@ window.GameView = (() => {
     const context = picture.getContext('2d');
     context.imageSmoothingQuality = 'high';
     const part = Math.min(innerWidth, (innerHeight * width) / height);
-    const { x, y, width: wide, height: tall } = from || { x: (innerWidth - part) / 2, y: 0, width: part, height: innerHeight };
-    context.drawImage(gl.canvas, x, y, wide, tall, 0, 0, width, height);
-    return picture;
-  }
-
-  /** Clears the green wall behind the clothes. */
-  function cutOut(picture) {
-    const context = picture.getContext('2d');
-    const image = context.getImageData(0, 0, picture.width, picture.height);
-    const { data } = image;
-    for (let i = 0; i < data.length; i += 4) {
-      const others = Math.max(data[i], data[i + 2]);
-      const green = data[i + 1] > 40 ? (data[i + 1] - others) / data[i + 1] : 0;
-      if (green > 0.42) {
-        data[i + 3] = 255 * Math.max(0, 1 - (green - 0.42) / 0.26);
-        data[i + 1] = others;
-      }
-    }
-    context.putImageData(image, 0, 0);
+    context.drawImage(gl.canvas, (innerWidth - part) / 2, 0, part, innerHeight, 0, 0, width, height);
     return picture;
   }
 
@@ -110,14 +92,5 @@ window.GameView = (() => {
     return picture;
   }
 
-  /** Whether nothing came through, so that no black pictures are shown as clothes. */
-  function isEmpty(picture) {
-    const small = document.createElement('canvas');
-    small.width = small.height = 8;
-    const context = small.getContext('2d');
-    context.drawImage(picture, 0, 0, 8, 8);
-    return context.getImageData(0, 0, 8, 8).data.every((v, i) => i % 4 === 3 || v < 3);
-  }
-
-  return { take, cutOut, difference, isEmpty };
+  return { take, difference };
 })();

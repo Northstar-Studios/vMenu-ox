@@ -270,3 +270,4 @@ external/
 build/vMenu/vMenuClient.net.dll
 build/vMenu/vMenuServer.net.dll
 build/vMenu/MenuAPI.dll
+build/vMenu/clothes/

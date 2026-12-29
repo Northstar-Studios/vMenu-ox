@@ -7,8 +7,7 @@
 
   let data = null;      // what there is to choose from
   let values = null;    // what the ped has now
-  let clothing = { pictures: [], labels: {}, staff: false };
-  let pictures = new Set();
+  let clothing = { labels: {}, staff: false };
   let tab = null;
   let category = null;
   let search = '';
@@ -122,7 +121,7 @@
         if (i === c.none) return { name: 'None', number: undefined };
         const label = labelOf(id, i);
         const key = keyOf(id, i);
-        return { key, name: label?.name || `${c.label} ${i}`, tag: label?.tag, image: shots.get(`${key}_0`) || (pictures.has(key) ? `clothes/${key}.webp` : null) };
+        return { key, name: label?.name || `${c.label} ${i}`, tag: label?.tag, image: shots.get(`${key}_0`) };
       });
     }
     return list;
@@ -153,11 +152,6 @@
   const sound = (name) => play(name, volume);
 
   async function send(name, body) {
-    if (!/^editor(Booth|Collections)/.test(name)) {
-      // The camera has to stand still for pictures, and what is put on has to be seen.
-      if (name === 'editorView' || picturing?.near) stopPictures();
-      planPictures();
-    }
     const reply = await post(name, body);
     const answer = await reply.json();
     return typeof answer === 'string' ? JSON.parse(answer) : answer;
@@ -178,22 +172,16 @@
     }
   }
 
-  // Pictures of clothes, made while the menu is open. In the game a mannequin with no body wears one thing at
-  // a time, behind the left panel. A still covers that part of the view, so the player never sees it.
-  // When something in the world is in the way, the still covers everything and the mannequin comes closer.
+  // Pictures of clothes. Staff make them with /clothingpictures and the server keeps them. The page asks for
+  // the ones in view and remembers them on the player's PC, until the server says that some were made again.
 
-  const shots = new Map(); // 'm_c11_55_0', the last being the texture -> picture, or null when there is nothing to see
+  const shots = new Map(); // 'm_c11_55_0', the last being the texture -> picture, or null when there is none
   const collections = {}; // 'm_c11' -> which add-on each run of items is from
-  const TALL = 0.39; // of the screen
-  const SHAPE = 264 / 184;
-  let pictureTimer = null;
-  let picturing = null;
-  let canPicture = true;
-  const frame = () => new Promise(requestAnimationFrame);
-  const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const STAMP = 'vmenu-clothes';
+  let known = false; // whether the server has told about its pictures
+  let loading = false;
+  let loadTimer = null;
 
-  // They are kept on the player's PC, for two weeks in case the clothes are changed.
-  const KEEP = 14 * 24 * 60 * 60 * 1000;
   const saved = new Promise((done) => {
     try {
       const ask = indexedDB.open('vmenu-clothes', 1);
@@ -219,55 +207,38 @@
     });
   }
 
-  function forgetPictures() {
-    stopPictures();
-    onDisk('readwrite', (store) => store.clear()).then(() => {
-      shots.clear();
-      if (!data || !category) return;
-      drawTiles();
-      drawRight();
-      refresh();
-      scrollToWorn();
-    });
-  }
-
+  const groupOf = (id) => `${data.male ? 'm' : 'f'}_${id}`;
   const shotKey = ({ id, value, texture }) => `${keyOf(id, value)}_${texture}`;
 
-  /** The same item keeps this name when other clothes are added before it. */
-  function diskKey({ id, value, texture }) {
-    const runs = collections[`${data.male ? 'm' : 'f'}_${id}`] || [];
-    const run = runs.filter((r) => r.from <= value).pop() || { from: 0, name: '' };
-    return `${data.male ? 'm' : 'f'} ${id} ${run.name} ${value - run.from} ${texture}`;
+  /** The name of a picture on the server. It stays the same when other clothes are added before the item. */
+  function fileOf({ id, value, texture }) {
+    const run = collections[groupOf(id)].filter((r) => r.from <= value).pop();
+    return run && `${groupOf(id)}_${run.name.replace(/[^A-Za-z0-9_]/g, '_')}_${value - run.from + run.first}_${texture}`;
   }
 
-  function stopPictures() {
-    clearTimeout(pictureTimer);
-    if (picturing) picturing.stop = true;
+  function planPictures(wait = 60) {
+    clearTimeout(loadTimer);
+    if (known) loadTimer = setTimeout(loadPictures, wait);
   }
 
-  function planPictures(wait = 650) {
-    clearTimeout(pictureTimer);
-    if (canPicture) pictureTimer = setTimeout(takePictures, wait);
-  }
-
-  /** What still needs a picture: the textures of the item that is worn, then the tiles in view. */
+  /** What still needs a picture: the tiles in view, then the textures of the item that is worn. */
   function wanted() {
     const id = category.kind === 'hair' ? 'c2' : category.id;
     const list = [];
+    const view = ui.grid.getBoundingClientRect();
+    tiles.forEach((node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      if (node.item.key && bottom > view.top && top < view.bottom) list.push({ id, value: node.item.value, texture: 0 });
+    });
     if (category.kind === 'part') {
       const { value, textures } = values.parts[id];
       if (value >= 0 && textures > 1) for (let i = 0; i < textures; i += 1) list.push({ id, value, texture: i });
     }
-    const from = ui.grid.scrollTop + ui.grid.offsetTop;
-    tiles.forEach((node) => {
-      if (node.item.key && node.offsetTop + node.offsetHeight > from && node.offsetTop < from + ui.grid.clientHeight) list.push({ id, value: node.item.value, texture: 0 });
-    });
     return list.filter((want) => !shots.has(shotKey(want)));
   }
 
   function showShot(want, picture) {
     shots.set(shotKey(want), picture);
-    if (!data || !category) return;
     if (!want.texture) {
       const node = tiles.find((n) => n.item.key === keyOf(want.id, want.value));
       if (node) putPicture(node.firstChild, picture);
@@ -275,101 +246,32 @@
     if (category.id === want.id && values.parts[want.id].value === want.value) showTexture(want.texture, picture);
   }
 
-  /** Where the mannequin goes on the screen, and what to cover. */
-  function boothPlace(near) {
-    const edge = ui.left.offsetLeft + ui.left.offsetWidth;
-    const tall = near ? 0.8 : TALL;
-    const x = near ? innerWidth / 2 : edge - (TALL * innerHeight * SHAPE) / 2;
-    const y = innerHeight * (near ? 0.5 : 0.54);
-    // Things at the side of the view are drawn wider than they are.
-    const aside = ((x / innerWidth - 0.5) * 2 * innerWidth * Math.tan((21 * Math.PI) / 180)) / innerHeight;
-    const height = tall * innerHeight;
-    const width = height * SHAPE * Math.hypot(1, aside);
-    return { x: x / innerWidth, y: y / innerHeight, tall, edge, rect: { x: x - width / 2, y: y - height / 2, width, height } };
-  }
-
-  async function takePictures() {
-    if (!data || !category || !['part', 'hair'].includes(category.kind) || root.dataset.leaving !== undefined) return;
-    if (picturing || ui.stage.dataset.held !== undefined || !ui.window.hidden) {
-      planPictures(200);
-      return;
-    }
-    const run = { stop: false, near: false, category };
-    picturing = run;
-    const going = () => !run.stop && data && category === run.category;
-    let still = null;
-    let booth = null;
-    let without = null;
+  async function loadPictures() {
+    if (loading) return;
+    loading = true;
     try {
-      const id = category.kind === 'hair' ? 'c2' : category.id;
-      const group = `${data.male ? 'm' : 'f'}_${id}`;
-      if (!collections[group]) collections[group] = (await send('editorCollections', { id })).runs || [];
-
-      const absent = new Set(); // not on this PC either
-      while (going()) {
-        const list = wanted();
-        const unread = list.filter((want) => !absent.has(shotKey(want)));
-        if (unread.length) {
-          const found = await Promise.all(unread.map((want) => onDisk('readonly', (store) => store.get(diskKey(want)))));
-          if (!going()) break;
-          unread.forEach((want, i) => {
-            if (found[i] && Date.now() - found[i].at < KEEP) showShot(want, found[i].image);
-            else absent.add(shotKey(want));
-          });
-          continue;
-        }
-        const [want] = list;
-        if (!want) break;
-
-        if (!booth) {
-          still = window.GameView.take(innerWidth, innerHeight);
-          if (window.GameView.isEmpty(still)) {
-            canPicture = false;
-            still = null;
-            drawRight();
-            refresh();
-            break;
-          }
-          still.className = 'ed-still';
-          booth = boothPlace(false);
-          still.style.setProperty('--edge', `${booth.edge + innerHeight * 0.03}px`);
-          root.prepend(still);
-          // The still has to be on screen before the mannequin is.
-          await frame();
-          await frame();
-          await pause(50);
-          if (!going()) break;
-          const open = (near) => send('editorBooth', { id, x: booth.x, y: booth.y, tall: booth.tall, near });
-          let { ok } = await open(false);
-          if (!ok && going()) {
-            run.near = true;
-            booth = boothPlace(true);
-            still.style.setProperty('--edge', '200vw');
-            await frame();
-            await frame();
-            await pause(50);
-            ok = going() && (await open(true)).ok;
-          }
-          if (!ok || !(await send('editorBoothItem', { value: -1, texture: 0 })).ok || !going()) break;
-          await frame();
-          without = window.GameView.take(264, 184, booth.rect);
-        }
-
-        if (!(await send('editorBoothItem', want)).ok || !going()) break;
-        await frame();
-        const picture = window.GameView.difference(window.GameView.take(264, 184, booth.rect), without)?.toDataURL('image/webp', 0.85) || null;
-        if (picture) onDisk('readwrite', (store) => store.put({ at: Date.now(), image: picture }, diskKey(want)));
-        showShot(want, picture);
+      while (data && known && ['part', 'hair'].includes(category?.kind)) {
+        const id = category.kind === 'hair' ? 'c2' : category.id;
+        const { male } = data;
+        collections[groupOf(id)] ||= (await send('editorCollections', { id })).runs || [];
+        if (!data || data.male !== male) break;
+        const batch = wanted().slice(0, 24).filter((want) => collections[groupOf(want.id)]);
+        if (!batch.length) break;
+        const names = batch.map(fileOf);
+        const found = await Promise.all(names.map((name) => name && onDisk('readonly', (store) => store.get(name))));
+        const absent = names.filter((name, i) => name && !found[i]);
+        const { pictures } = absent.length ? await send('clothingWanted', { names: absent }) : { pictures: {} };
+        if (!data || data.male !== male) break;
+        batch.forEach((want, i) => {
+          const sent = pictures?.[names[i]];
+          if (sent) onDisk('readwrite', (store) => store.put(sent, names[i]));
+          showShot(want, found[i] || sent || null);
+        });
       }
     } catch (error) {
-      console.warn('The clothes could not be photographed', error);
+      console.warn('The pictures of clothes could not be loaded', error);
     }
-    if (booth) {
-      send('editorBoothEnd', {}).catch(() => {});
-      await pause(130);
-    }
-    still?.remove();
-    picturing = null;
+    loading = false;
   }
 
   // Dragging sends the newest value once per frame, not every step.
@@ -628,7 +530,7 @@
   function scrollToWorn(smooth) {
     const node = tiles.find((t) => t.dataset.on !== undefined);
     if (!node) return;
-    const top = node.offsetTop - ui.grid.offsetTop;
+    const top = node.getBoundingClientRect().top - ui.grid.getBoundingClientRect().top + ui.grid.scrollTop;
     if (top < ui.grid.scrollTop || top + node.offsetHeight > ui.grid.scrollTop + ui.grid.clientHeight) {
       ui.grid.scrollTo({ top: top - ui.grid.clientHeight / 2 + node.offsetHeight / 2, behavior: smooth ? 'smooth' : 'auto' });
     }
@@ -695,7 +597,6 @@
   function showTexture(i, picture) {
     const node = ui.live.textures?.lastChild.childNodes[i];
     if (!node || node.querySelector('img')) return;
-    flag(node, 'waiting', false);
     if (!picture) return;
     const image = el('img');
     image.alt = '';
@@ -716,7 +617,6 @@
           holder.childNodes.forEach((n, at) => flag(n, 'on', at === i));
         });
         node.setAttribute('aria-label', `Texture ${i + 1}`);
-        flag(node, 'waiting', canPicture);
         return node;
       }));
       for (let i = 0; i < count; i += 1) {
@@ -927,7 +827,7 @@
 
     ui.categories = el('nav', 'ed-categories');
     ui.grid = el('div', 'ed-grid');
-    ui.grid.addEventListener('scroll', () => { if (!picturing) planPictures(120); }, { passive: true });
+    ui.grid.addEventListener('scroll', () => planPictures(120), { passive: true });
     ui.heading = el('h1');
     ui.left = el('div', 'ed-left', ui.heading, el('div', 'ed-body', ui.categories, el('div', 'ed-items', bar, ui.grid)));
 
@@ -1010,7 +910,7 @@
     data = { ...message, ...message.catalogue };
     values = message.values;
     volume = message.volume;
-    canPicture = true;
+    known = false;
     shots.forEach((picture, key) => { if (!picture) shots.delete(key); });
     changed = false;
     tab = category = null;
@@ -1025,7 +925,7 @@
 
   function close() {
     if (!data) return;
-    stopPictures();
+    known = false;
     flag(root, 'leaving', true);
     closing = setTimeout(() => {
       root.hidden = true;
@@ -1034,10 +934,16 @@
     }, 260);
   }
 
-  function setClothing(message) {
+  async function setClothing(message) {
     clothing = { labels: message.labels && !Array.isArray(message.labels) ? message.labels : {}, staff: !!message.staff };
-    pictures = new Set(message.pictures || []);
+    const stamp = String(message.stamp || 0);
+    if (localStorage.getItem(STAMP) !== stamp) {
+      shots.clear();
+      await onDisk('readwrite', (store) => store.clear());
+      localStorage.setItem(STAMP, stamp);
+    }
     if (!data) return;
+    known = true;
     drawTiles();
     drawRight();
     refresh();
@@ -1050,15 +956,26 @@
   progress.hidden = true;
   document.body.append(progress);
 
+  let without = null; // the mannequin with nothing on
+  let began = 0;
+
   function photographClothes({ key, done, total }) {
     progress.hidden = !key;
-    if (!key) return;
+    if (!key) {
+      without = null;
+      began = 0;
+      return;
+    }
+    began ||= Date.now();
+    const minutes = Math.ceil(((Date.now() - began) / Math.max(1, done)) * (total - done) / 60000);
     progress.firstChild.textContent = `Clothing pictures ${done} of ${total}`;
-    progress.lastChild.textContent = 'Hold Backspace to stop. You can carry on later.';
+    progress.lastChild.textContent = `${done > 20 ? `About ${minutes} minute${minutes === 1 ? '' : 's'} left. ` : ''}Hold Backspace to stop. You can carry on later.`;
     progress.style.setProperty('--part', done / total);
     requestAnimationFrame(() => {
-      const picture = window.GameView.cutOut(window.GameView.take(264, 184));
-      post('clothingPicture', { key, image: picture.toDataURL('image/webp', 0.8) });
+      const picture = window.GameView.take(264, 184);
+      if (key === 'nothing') without = picture;
+      const image = key === 'nothing' || !without ? null : window.GameView.difference(picture, without)?.toDataURL('image/webp', 0.78);
+      post('clothingPicture', { key, image: image || false });
     });
   }
 
@@ -1070,7 +987,6 @@
         return requestAnimationFrame(() => post('characterPhoto', { citizen: message.citizen, image: window.GameView.take(480, 640).toDataURL('image/webp', 0.88) }));
       case 'clothing': return setClothing(message);
       case 'clothingShot': return photographClothes(message);
-      case 'clothingForget': return forgetPictures();
       default: return undefined;
     }
   });

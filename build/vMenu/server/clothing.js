@@ -1,24 +1,43 @@
-// Pictures and names of clothes for the character editor. Pictures are files in nui/clothes, names and
-// tags are in config/clothing.json. Both are made by staff in game.
+// Pictures and names of clothes for the character editor. Pictures are files in clothes/, names and tags
+// are in config/clothing.json. Both are made by staff in game. Players don't download the pictures up front:
+// the editor asks for the ones it is about to show.
 const fs = require('fs');
 const path = require('path');
 
 const root = GetResourcePath(GetCurrentResourceName());
-const PICTURES = path.join(root, 'nui', 'clothes');
+const PICTURES = path.join(root, 'clothes');
 const LABELS = path.join(root, 'config', 'clothing.json');
+const STAMP = path.join(PICTURES, 'made-again.txt'); // when a picture was last replaced
 const KEY = /^[mf]_[cp]\d{1,2}_\d{1,4}$/;
+// Sex, kind, add-on, number within the add-on, texture: m_c11_eup_pack_12_3
+const PICTURE = /^[mf]_[cp]\d{1,2}_\w{0,64}_\d{1,4}_\d{1,3}$/;
 const MAX_PICTURE = 80 * 1024;
 
 const picturesOnDisk = () => {
   try {
-    return fs.readdirSync(PICTURES).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)).filter((k) => KEY.test(k));
+    return fs.readdirSync(PICTURES).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)).filter((k) => PICTURE.test(k));
   } catch {
     return [];
   }
 };
 
-// Players only have the files that were there when the resource started.
-const sent = picturesOnDisk();
+fs.mkdirSync(PICTURES, { recursive: true });
+let stamp = '0';
+try {
+  stamp = fs.readFileSync(STAMP, 'utf8').trim();
+} catch {
+  // No picture was replaced yet.
+}
+
+// Players throw away the pictures they remember when this changes, so it waits until the replacing is over.
+let stamping = null;
+function madeAgain() {
+  clearTimeout(stamping);
+  stamping = setTimeout(() => {
+    stamp = String(Date.now());
+    fs.writeFile(STAMP, stamp, () => {});
+  }, 10000);
+}
 
 let labels = {};
 try {
@@ -33,7 +52,7 @@ const text = (value, length) => (typeof value === 'string' ? value.replace(/[\u0
 
 onNet('vMenu:clothing:load', () => {
   const src = global.source;
-  emitNet('vMenu:clothing:loaded', src, { pictures: sent, labels: labels || {}, staff: isStaff(src) && !!labels });
+  emitNet('vMenu:clothing:loaded', src, { stamp, labels: labels || {}, staff: isStaff(src) && !!labels });
 });
 
 onNet('vMenu:clothing:label', (key, name, tag) => {
@@ -58,17 +77,34 @@ onNet('vMenu:clothing:start', (sex, redo) => {
     return;
   }
   const sexes = sex === 'male' ? ['m'] : sex === 'female' ? ['f'] : ['m', 'f'];
-  emitNet('vMenu:clothing:begin', src, sexes, redo === 'redo' ? [] : picturesOnDisk());
+  // Tens of thousands of names, so not all at once.
+  TriggerLatentClientEvent('vMenu:clothing:begin', src, 2000000, sexes, redo === 'redo' ? [] : picturesOnDisk());
 });
 
 onNet('vMenu:clothing:picture', (key, image) => {
   const src = global.source;
-  if (!isStaff(src) || typeof key !== 'string' || !KEY.test(key) || typeof image !== 'string' || image.length > MAX_PICTURE * 1.4) return;
+  if (!isStaff(src) || typeof key !== 'string' || !PICTURE.test(key) || typeof image !== 'string' || image.length > MAX_PICTURE * 1.4) return;
   const match = /^data:image\/webp;base64,([A-Za-z0-9+/]+=*)$/.exec(image);
   if (!match) return;
   const file = Buffer.from(match[1], 'base64');
   if (file.length > MAX_PICTURE || file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WEBP') return;
-  fs.writeFile(path.join(PICTURES, `${key}.webp`), file, (error) => {
+  const to = path.join(PICTURES, `${key}.webp`);
+  if (fs.existsSync(to)) madeAgain();
+  fs.writeFile(to, file, (error) => {
     if (error) console.error(`[vMenu] the picture ${key} could not be saved: ${error.message}`);
   });
+});
+
+onNet('vMenu:clothing:get', async (id, names) => {
+  const src = global.source;
+  if (!Number.isInteger(id) || !Array.isArray(names)) return;
+  const pictures = {};
+  await Promise.all(names.slice(0, 24).filter((name) => typeof name === 'string' && PICTURE.test(name)).map(async (name) => {
+    try {
+      pictures[name] = `data:image/webp;base64,${await fs.promises.readFile(path.join(PICTURES, `${name}.webp`), 'base64')}`;
+    } catch {
+      // Not made yet: the editor shows a number.
+    }
+  }));
+  TriggerLatentClientEvent('vMenu:clothing:got', src, 2000000, id, pictures);
 });
