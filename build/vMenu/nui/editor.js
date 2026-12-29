@@ -7,12 +7,10 @@
 
   let data = null;      // what there is to choose from
   let values = null;    // what the ped has now
-  let clothing = { labels: {} };
   let tab = null;
   let category = null;
   let search = '';
   let onlyFavourites = false;
-  let onlyTag = '';
   let changed = false;
   let asked = 0;        // changes sent, so that an old answer never undoes a newer choice
   let volume = 0.8;
@@ -90,7 +88,6 @@
 
   const kindOf = (id) => (id[0] === 'c' ? 'component' : 'prop');
   const keyOf = (id, value) => `${data.male ? 'm' : 'f'}_${id}_${value}`;
-  const labelOf = (id, value) => clothing.labels[keyOf(id, value)];
   const categoriesOf = (which) => which.categories.filter((c) => !c.men || data.male);
 
   /** "MP_Airraces_Tattoo_003_M" is "Airraces 003". */
@@ -100,7 +97,7 @@
     return words.join(' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim() || name;
   }
 
-  /** The tiles of a category: { value, name, number, image, tag, key }. */
+  /** The tiles of a category: { value, name, number, image, key }. */
   function items(c) {
     const list = [];
     const count = (total, make) => { for (let i = 0; i < total; i += 1) list.push({ value: i, number: i, ...make(i) }); };
@@ -119,9 +116,8 @@
       if (c.none === -1) list.push({ value: -1, name: 'None' });
       count(data.parts[id], (i) => {
         if (i === c.none) return { name: 'None', number: undefined };
-        const label = labelOf(id, i);
         const key = keyOf(id, i);
-        return { key, name: label?.name || `${c.label} ${i}`, tag: label?.tag, image: shots.get(`${key}_0`) };
+        return { key, name: `${c.label} ${i}`, image: shots.get(`${key}_0`) };
       });
     }
     return list;
@@ -331,7 +327,6 @@
   const ICONS = {
     search: ['18 18', '<path fill-rule="evenodd" d="M7.500 1a6.500 6.500 0 0 1 5.200 10.400l4.300 4.200-1.500 1.500-4.200-4.300A6.500 6.500 0 1 1 7.500 1Zm0 2.200a4.300 4.300 0 1 0 0 8.600 4.300 4.300 0 0 0 0-8.600Z"/>'],
     star: ['18 18', '<path d="m9 1 2.400 5.200 5.600.7-4.100 3.900 1.100 5.600L9 13.600l-5 2.800 1.100-5.600L1 6.900l5.600-.7L9 1Z"/>'],
-    filter: ['18 18', '<path d="M1.500 2.500h15l-5.700 7v6.300l-3.600-2V9.500l-5.700-7Z"/>'],
     tick: ['14 14', '<path d="m1.500 7.200 1.700-1.700 2.500 2.500 5.200-5.200 1.700 1.700-6.900 6.900-4.200-4.200Z"/>'],
   };
   const icon = (name) => (ICONS[name] ? svg(...ICONS[name]) : svg('256 256', window.EDITOR_ICONS[name] || ''));
@@ -433,13 +428,8 @@
   function visible(item) {
     const favourite = item.key && favourites.has(item.key);
     if (onlyFavourites && category.kind !== 'features' && !favourite) return false;
-    if (onlyTag && item.key && item.tag !== onlyTag) return false;
     const wanted = search.toLowerCase();
     return !wanted || String(item.number ?? '') === wanted || item.name.toLowerCase().includes(wanted);
-  }
-
-  function tags() {
-    return [...new Set(Object.values(clothing.labels).map((l) => l.tag).filter(Boolean))].sort();
   }
 
   function putPicture(face, source) {
@@ -467,11 +457,6 @@
       show([...(category.kind === 'tattoo' ? toggled(worn(category), item.value) : [item.value])]);
     });
     node.append(el('span', 'ed-tile__name', el('span', '', item.name)), el('span', 'ed-tile__tick', icon('tick')));
-    if (item.tag) {
-      const label = el('em', '', item.tag);
-      flag(label, 'leo', /^leo$/i.test(item.tag));
-      node.querySelector('.ed-tile__name').append(label);
-    }
     if (item.key) {
       const star = el('span', 'ed-tile__star', icon('star'));
       star.title = 'Favourite';
@@ -519,15 +504,13 @@
     ui.grid.style.animation = 'none';
     void ui.grid.offsetWidth;
     ui.grid.style.animation = '';
-    const filtering = category.kind === 'part' || category.kind === 'hair';
-    ui.favourites.hidden = !filtering;
-    ui.filter.hidden = !filtering || !tags().length;
+    ui.favourites.hidden = category.kind !== 'part' && category.kind !== 'hair';
     ui.search.placeholder = `Search ${category.label.toLowerCase()} by name${category.kind === 'features' ? '' : ' or number'}`;
   }
 
   function empty() {
     let text = `Nothing here matches “${search}”.`;
-    if (!search) text = onlyFavourites ? 'No favourites here yet. Point at a tile and click its star.' : onlyTag ? `Nothing here is tagged ${onlyTag}.` : 'There is nothing to choose here.';
+    if (!search) text = onlyFavourites ? 'No favourites here yet. Point at a tile and click its star.' : 'There is nothing to choose here.';
     return el('p', 'ed-empty', text);
   }
 
@@ -782,17 +765,7 @@
     });
     ui.favourites.title = 'Only favourites';
     ui.favourites.append(icon('star'));
-    ui.filter = button('', '', () => {
-      const all = ['', ...tags()];
-      onlyTag = all[(all.indexOf(onlyTag) + 1) % all.length];
-      flag(ui.filter, 'on', !!onlyTag);
-      ui.filter.lastChild.textContent = onlyTag;
-      sound('change');
-      drawTiles();
-    });
-    ui.filter.title = 'Only one tag';
-    ui.filter.append(icon('filter'), el('span'));
-    const bar = el('label', 'ed-search', icon('search'), ui.search, ui.filter, ui.favourites);
+    const bar = el('label', 'ed-search', icon('search'), ui.search, ui.favourites);
 
     ui.categories = el('nav', 'ed-categories');
     ui.grid = el('div', 'ed-grid');
@@ -884,7 +857,6 @@
     changed = false;
     tab = category = null;
     onlyFavourites = false;
-    onlyTag = '';
     Object.keys(last).forEach((k) => delete last[k]);
     build();
     flag(root, 'leaving', false);
@@ -904,7 +876,6 @@
   }
 
   async function setClothing(message) {
-    clothing = { labels: message.labels && !Array.isArray(message.labels) ? message.labels : {} };
     const stamp = String(message.stamp || 0);
     if (localStorage.getItem(STAMP) !== stamp) {
       shots.clear();

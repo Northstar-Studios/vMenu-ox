@@ -61,7 +61,6 @@ opens it, answers every change with how the ped looks now, and moves the camera.
   Pictures that exist are skipped, so run it again after adding clothes. `redo` makes all of them again,
   and `test` only shows a few of each kind on screen. It needs the ace
   `command.clothingpictures`. No restart is needed: the editor asks the server for the pictures it is about to show.
-- Names and tags of clothes are in `config/clothing.json`. Edit that file to change them, then restart vMenu.
 
 ## Notes / TODO
 

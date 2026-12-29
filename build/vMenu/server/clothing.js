@@ -1,12 +1,10 @@
-// Pictures and names of clothes for the character editor. Pictures are files in clothes/, names and tags
-// are in config/clothing.json. Staff make the pictures in game. Players don't download the pictures up front:
-// the editor asks for the ones it is about to show.
+// Pictures of clothes for the character editor. They are files in clothes/, which staff make in game. Players
+// don't download them up front: the editor asks for the ones it is about to show.
 const fs = require('fs');
 const path = require('path');
 
 const root = GetResourcePath(GetCurrentResourceName());
 const PICTURES = path.join(root, 'clothes');
-const LABELS = path.join(root, 'config', 'clothing.json');
 const STAMP = path.join(PICTURES, 'made-again.txt'); // when a picture was last replaced
 // Sex, kind, add-on, number within the add-on, texture: m_c11_eup_pack_12_3
 const PICTURE = /^[mf]_[cp]\d{1,2}_\w{0,64}_\d{1,4}_\d{1,3}$/;
@@ -40,18 +38,11 @@ function madeAgain() {
   }, 10000);
 }
 
-let labels = {};
-try {
-  if (fs.existsSync(LABELS)) labels = JSON.parse(fs.readFileSync(LABELS, 'utf8'));
-} catch (error) {
-  console.error(`[vMenu] config/clothing.json could not be read, so clothes have no names: ${error.message}`);
-}
-
 const isStaff = (src) => IsPlayerAceAllowed(String(src), 'command.clothingpictures') || IsPlayerAceAllowed(String(src), 'vMenu.Everything');
 
 onNet('vMenu:clothing:load', () => {
   const src = global.source;
-  emitNet('vMenu:clothing:loaded', src, { stamp, labels });
+  emitNet('vMenu:clothing:loaded', src, { stamp });
 });
 
 onNet('vMenu:clothing:start', (what, redo) => {

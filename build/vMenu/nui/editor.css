@@ -34,9 +34,7 @@
 #editor .ed-search input { cursor: text; }
 .ed-search input::placeholder { color: #9b9b9b; }
 .ed-search button { display: flex; align-items: center; justify-content: center; gap: 0.48rem; min-width: 4rem; height: 100%; padding: 0 0.8rem; background: rgba(254, 254, 254, 0.1); font-size: 1.29rem; transition: background 160ms, color 160ms; }
-.ed-search button + button { margin-left: -0.48rem; }
 .ed-search button svg { width: 1.28rem; height: 1.28rem; }
-.ed-search button span:empty { display: none; }
 .ed-search button:hover { background: rgba(254, 254, 254, 0.24); }
 .ed-search button[data-on] { background: var(--white); color: var(--ink); }
 
@@ -73,8 +71,6 @@
 .ed-tile:active .ed-tile__face :is(i, img) { transform: scale(0.96); transition-duration: 90ms; }
 .ed-tile__name { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.48rem; width: 100%; height: 2.08rem; padding: 0 0.4rem 0 0.64rem; background: var(--bar); font-size: 1.25rem; text-align: left; white-space: nowrap; }
 .ed-tile__name > span { overflow: hidden; text-overflow: ellipsis; padding-right: 0.2rem; }
-.ed-tile__name em { flex: none; padding: 0 0.56rem; background: var(--white); color: var(--ink); font-size: 1.25rem; line-height: 1.55rem; letter-spacing: 0; }
-.ed-tile__name em[data-leo] { background: var(--accent); color: var(--white); }
 .ed-tile::after { content: ''; position: absolute; inset: 0; border: 0.2rem solid transparent; transition: border-color 160ms; pointer-events: none; }
 .ed-tile:hover::after { border-color: rgba(254, 254, 254, 0.75); }
 .ed-tile[data-on]::after { border-color: var(--accent); border-width: 0.3rem; }
