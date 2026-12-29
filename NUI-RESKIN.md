@@ -57,7 +57,7 @@ opens it, answers every change with how the ped looks now, and moves the camera.
 - A saved ped belongs to the nsrp-characters character it was made for. That character's main ped is put on when they are
   played, and its photo goes to `citizen.image`, which the website shows. nsrp-characters does both, over these events:
   `vMenu:wearCitizen`, `vMenu:woreCitizen`, `vMenu:characterSaved`, `vMenu:tattoos`, `nsrp-characters:photo`.
-- `/clothingpictures [male|female|test] [redo]` photographs every texture of every item of clothing, without the body, into `clothes/cutouts/`.
+- `/clothingpictures [male|female|test] [redo]` photographs every texture of every item of clothing, without the body, into `clothes/` as AVIF.
   Pictures that exist are skipped, so run it again after adding clothes. `redo` makes all of them again,
   and `test` only shows a few of each kind on screen. It needs the ace
   `command.clothingpictures`. No restart is needed: the editor asks the server for the pictures it is about to show.

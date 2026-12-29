@@ -962,6 +962,7 @@
   let began = 0;
   let sheet = null;
   let cutting = Promise.resolve();
+  let sizes = [];
 
   /** Waits until the wall in the game has this colour, so that the picture is never one of the moment before. */
   async function seeWall(wall) {
@@ -984,13 +985,15 @@
     if (step === 'end') {
       bare = null;
       began = 0;
+      sizes = [];
       sheet?.remove();
       sheet = null;
       return;
     }
     if (step === 'look') {
+      const size = sizes.reduce((sum, one) => sum + one, 0) / Math.max(1, sizes.length) / 1024;
       progress.firstChild.textContent = 'Test pictures. Nothing was saved.';
-      progress.lastChild.textContent = 'Press Backspace to close.';
+      progress.lastChild.textContent = `${await window.Avif.able() ? 'AVIF' : 'WebP'}, ${size.toFixed(1)} KB each. Press Backspace to close.`;
       return;
     }
     began ||= Date.now();
@@ -1020,7 +1023,10 @@
       const items = [];
       for (let i = 0; i < keys.length; i += 1) {
         await new Promise((next) => { setTimeout(next); });
-        items.push({ key: keys[i], image: window.GameView.cutOut(shots[i], without[i], walls, swapped, ...PICTURE)?.toDataURL('image/webp', 0.86) || false });
+        const picture = window.GameView.cutOut(shots[i], without[i], walls, swapped, ...PICTURE);
+        const image = picture && (await window.Avif.able() ? await window.Avif.encode(picture) : picture.toDataURL('image/webp', 0.86));
+        items.push({ key: keys[i], image: image || false });
+        if (image) sizes.push(image.length * 0.75);
       }
       if (test) {
         if (!sheet) {

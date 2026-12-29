@@ -71,8 +71,7 @@ end)
 -- /clothingpictures [male|female|test] [redo] photographs every texture of every item of clothing. A group of
 -- mannequins stands high above the player, each wearing something else, before a wall that is blue for one
 -- picture and red for the next. From the difference the page knows exactly what to cut out, even of thin cloth.
--- Their heads cannot be hidden. For masks and the like they get another skin for the second picture, which
--- tells them apart; for the rest the page compares with the mannequins wearing nothing.
+-- Their heads cannot be hidden, so they get another skin for the second picture: what changes like skin is head.
 -- Pictures that exist are skipped, so after adding clothes it only makes the new ones. `test` shows a few of
 -- each kind without saving them. Staff only.
 
@@ -94,8 +93,6 @@ local SHAPE = 384 / 268     -- of a picture
 local ROWS, PITCH = 2, 1.45 -- room between the rows, for long coats
 local VIEW = PITCH + 1      -- how many pictures fit above each other in the view
 local BRIGHT = 165          -- how bright the skin of a mannequin should be, 0 to 255
--- What is worn on the head and neck.
-local ON_HEAD = { c1 = true, c2 = true, c7 = true, p0 = true, p1 = true, p2 = true }
 local WALLS = { { 0, 0, 255 }, { 156, 0, 0 } } -- equally bright, so that the game does not adjust to them
 
 local working = false
@@ -396,7 +393,8 @@ local function photograph(sexes, have, studio)
         if shown ~= job.shot or since >= 40 then
             arrange(job.shot)
             since = 0
-            local swapped = ON_HEAD[job.shot[1] .. job.shot[2]]
+            -- Only shoes have no head in the picture, not even one from the row below.
+            local swapped = not (job.shot[1] == 'c' and job.shot[2] == 6)
             toDark = swapped and function()
                 setSkin(studio.peds, shape, dark)
                 waitForSkin(studio.peds)

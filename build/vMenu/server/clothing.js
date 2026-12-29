@@ -5,24 +5,26 @@ const fs = require('fs');
 const path = require('path');
 
 const root = GetResourcePath(GetCurrentResourceName());
-const PICTURES = path.join(root, 'clothes', 'cutouts');
+const PICTURES = path.join(root, 'clothes');
 const LABELS = path.join(root, 'config', 'clothing.json');
 const STAMP = path.join(PICTURES, 'made-again.txt'); // when a picture was last replaced
 const KEY = /^[mf]_[cp]\d{1,2}_\d{1,4}$/;
 // Sex, kind, add-on, number within the add-on, texture: m_c11_eup_pack_12_3
 const PICTURE = /^[mf]_[cp]\d{1,2}_\w{0,64}_\d{1,4}_\d{1,3}$/;
 const MAX_PICTURE = 80 * 1024;
+const KINDS = ['avif', 'webp']; // WebP only from a game that cannot make AVIF
 
 const picturesOnDisk = () => {
   try {
-    return fs.readdirSync(PICTURES).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)).filter((k) => PICTURE.test(k));
+    const names = fs.readdirSync(PICTURES).filter((f) => KINDS.includes(f.slice(-4)) && f.at(-5) === '.').map((f) => f.slice(0, -5));
+    return [...new Set(names)].filter((k) => PICTURE.test(k));
   } catch {
     return [];
   }
 };
 
 fs.mkdirSync(PICTURES, { recursive: true });
-let stamp = 'cutouts';
+let stamp = 'avif';
 try {
   stamp = fs.readFileSync(STAMP, 'utf8').trim();
 } catch {
@@ -82,17 +84,26 @@ onNet('vMenu:clothing:start', (what, redo) => {
   TriggerLatentClientEvent('vMenu:clothing:begin', src, 2000000, sexes, redo === 'redo' || test ? [] : picturesOnDisk(), test);
 });
 
+/** Whether a file really is a picture of this kind. */
+const isKind = (file, kind) => (kind === 'avif'
+  ? file.toString('latin1', 4, 12) === 'ftypavif'
+  : file.toString('latin1', 0, 4) === 'RIFF' && file.toString('latin1', 8, 12) === 'WEBP');
+
 /** Writes one picture. Returns whether it was fit to keep. */
 async function keep(key, image) {
   if (typeof key !== 'string' || !PICTURE.test(key) || typeof image !== 'string' || image.length > MAX_PICTURE * 1.4) return false;
-  const match = /^data:image\/webp;base64,([A-Za-z0-9+/]+=*)$/.exec(image);
+  const match = /^data:image\/(avif|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(image);
   if (!match) return false;
-  const file = Buffer.from(match[1], 'base64');
-  if (file.length > MAX_PICTURE || file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WEBP') return false;
-  const to = path.join(PICTURES, `${key}.webp`);
-  if (fs.existsSync(to)) madeAgain();
+  const file = Buffer.from(match[2], 'base64');
+  const kind = match[1];
+  if (file.length > MAX_PICTURE || !isKind(file, kind)) return false;
+  const to = path.join(PICTURES, `${key}.${kind}`);
+  const other = path.join(PICTURES, `${key}.${KINDS.find((k) => k !== kind)}`);
   try {
+    const before = [to, other].filter((f) => fs.existsSync(f));
     await fs.promises.writeFile(to, file);
+    if (before.length) madeAgain();
+    if (before.includes(other)) await fs.promises.unlink(other);
     return true;
   } catch (error) {
     console.error(`[vMenu] the picture ${key} could not be saved: ${error.message}`);
@@ -113,10 +124,13 @@ onNet('vMenu:clothing:get', async (id, names) => {
   if (!Number.isInteger(id) || !Array.isArray(names)) return;
   const pictures = {};
   await Promise.all(names.slice(0, 24).filter((name) => typeof name === 'string' && PICTURE.test(name)).map(async (name) => {
-    try {
-      pictures[name] = `data:image/webp;base64,${await fs.promises.readFile(path.join(PICTURES, `${name}.webp`), 'base64')}`;
-    } catch {
-      // Not made yet: the editor shows a number.
+    for (const kind of KINDS) {
+      try {
+        pictures[name] = `data:image/${kind};base64,${await fs.promises.readFile(path.join(PICTURES, `${name}.${kind}`), 'base64')}`;
+        return;
+      } catch {
+        // Not made in this kind, or not at all: then the editor shows a number.
+      }
     }
   }));
   TriggerLatentClientEvent('vMenu:clothing:got', src, 2000000, id, pictures);

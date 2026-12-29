@@ -135,6 +135,133 @@ window.GameView = (() => {
     return alpha;
   }
 
+  /**
+   * The nearest pixel of the head for every pixel on it and just around it, or -1: a head that wears something
+   * is never held in quite the same place.
+   */
+  function nearHead(head, width, height) {
+    const nearest = new Int32Array(head.length).fill(-1);
+    let edge = [];
+    head.forEach((own, i) => {
+      if (own < 0.9) return;
+      nearest[i] = i;
+      edge.push(i);
+    });
+    for (let far = 0; far < 7; far += 1) {
+      const next = [];
+      edge.forEach((i) => {
+        const x = i % width;
+        for (const n of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+          if (n >= 0 && n < width * height && nearest[n] < 0) {
+            nearest[n] = nearest[i];
+            next.push(n);
+          }
+        }
+      });
+      edge = next;
+    }
+    return nearest;
+  }
+
+  /** Whether a pixel has the same strong colour in both pictures, lighter or darker. */
+  function sameColour(one, other, at, from) {
+    let both = 0;
+    let a = 0;
+    let b = 0;
+    for (let k = 0; k < 3; k += 1) {
+      both += one[at + k] * other[from + k];
+      a += one[at + k] ** 2;
+      b += other[from + k] ** 2;
+    }
+    const strong = Math.max(other[from], other[from + 1], other[from + 2]) > 1.6 * Math.min(other[from], other[from + 1], other[from + 2]) + 20;
+    return strong && both > 0.985 * Math.sqrt(a * b);
+  }
+
+  /**
+   * How much of the head shows at every pixel, 0 to 1, whatever shadow falls on it. A shadow makes the light and
+   * the dark skin darker by the same part, so the difference between them as a part of their brightness stays.
+   */
+  function skinShowing(first, second, before, near, width, height) {
+    const count = first.length / 4;
+    const like = new Float32Array(count);
+    const size = new Float32Array(count);
+    const bright = new Float32Array(count);
+    const plain = new Uint8Array(count); // where the two skins look the same, as in the eyes
+    for (let i = 0; i < count; i += 1) {
+      if (near[i] < 0) continue;
+      let differs = 0;
+      for (let k = i * 4; k < i * 4 + 3; k += 1) {
+        const sum = first[k] + second[k];
+        const at = near[i] * 4 + k - i * 4;
+        const step = (before[0][at] - before[1][at]) / (before[0][at] + before[1][at] + 1);
+        like[i] += (first[k] - second[k]) * sum * step;
+        size[i] += sum * sum * step * step;
+        bright[i] += sum;
+        differs += step * step;
+      }
+      if (differs < 0.03) {
+        plain[i] = 1;
+        like[i] = 0;
+        size[i] = 0;
+      }
+    }
+    const showing = new Float32Array(count);
+    for (let i = 0; i < count; i += 1) {
+      if (near[i] < 0) continue;
+      let same = like[i];
+      let of = size[i];
+      const x = i % width;
+      const y = (i - x) / width;
+      // Too dark or too plain to tell by itself: ask the pixels around it, in the dark only those as dark.
+      const reach = plain[i] ? 12 : 4;
+      for (let far = 1; (of < 400 || (plain[i] && far < 5)) && far <= reach; far += plain[i] ? 4 : 1) {
+        same = 0;
+        of = 0;
+        for (let v = Math.max(0, y - far); v <= Math.min(height - 1, y + far); v += 1) {
+          for (let u = Math.max(0, x - far); u <= Math.min(width - 1, x + far); u += 1) {
+            const n = v * width + u;
+            if (near[n] < 0 || (!plain[i] && bright[n] > bright[i] * 2 + 12)) continue;
+            same += like[n];
+            of += size[n];
+          }
+        }
+      }
+      showing[i] = of ? Math.min(1, Math.max(0, same / of)) : 0;
+      if (plain[i] && sameColour(first, before[0], i * 4, near[i] * 4) && sameColour(second, before[1], i * 4, near[i] * 4)) showing[i] = 1;
+    }
+    return showing;
+  }
+
+  /** Clears small bits left on the head that belong to nothing. */
+  function withoutBits(alpha, near, width, height) {
+    const seen = new Uint8Array(alpha.length);
+    const groups = [];
+    let all = 0;
+    for (let start = 0; start < alpha.length; start += 1) {
+      if (seen[start] || alpha[start] <= 0.1) continue;
+      const group = [start];
+      let onHead = true;
+      seen[start] = 1;
+      for (let g = 0; g < group.length; g += 1) {
+        const i = group[g];
+        const x = i % width;
+        if (near[i] < 0) onHead = false;
+        for (const n of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+          if (n >= 0 && n < alpha.length && !seen[n] && alpha[n] > 0.1) {
+            seen[n] = 1;
+            group.push(n);
+          }
+        }
+      }
+      all += group.length;
+      if (onHead) groups.push(group);
+    }
+    groups.forEach((group) => {
+      if (group.length < all * 0.03) group.forEach((i) => { alpha[i] = 0; });
+    });
+    return alpha;
+  }
+
   /** Takes away the mannequin's head where the clothes did not change it. */
   function withoutHead(alpha, head, first, second, before, width, height) {
     const changed = new Float32Array(alpha.length);
@@ -171,12 +298,18 @@ window.GameView = (() => {
     const { width, height } = picture;
     const [first, second] = shot.map(pixels);
     const before = bare.map(pixels);
+    const head = hidden(before[0], before[1], walls);
+    const near = nearHead(head, width, height);
     let alpha;
-    if (swapped) alpha = hiddenByAll(first, second, before, width, height);
-    else alpha = withoutHead(hidden(first, second, walls), hidden(before[0], before[1], walls), first, second, before, width, height);
+    if (swapped) {
+      const showing = skinShowing(first, second, before, near, width, height);
+      alpha = hiddenByAll(first, second, before, width, height).map((own, i) => Math.min(own, 1 - showing[i]));
+    } else alpha = withoutHead(hidden(first, second, walls), head, first, second, before, width, height);
     // A little off the edge, where the wall still shines through.
-    alpha = alpha.map((own) => Math.min(1, Math.max(0, (own - 0.14) / 0.78)));
+    alpha = withoutBits(alpha.map((own) => Math.min(1, Math.max(0, (own - 0.14) / 0.78))), near, width, height);
 
+    // Bare skin that belongs to the clothes keeps the light colour of the first picture.
+    const paint = swapped ? first : second;
     const context = picture.getContext('2d');
     const image = context.createImageData(width, height);
     const { data } = image;
@@ -199,7 +332,7 @@ window.GameView = (() => {
             const n = v * width + u;
             around += alpha[n];
             if (own < 1 && alpha[n] === 1) {
-              for (let k = 0; k < 3; k += 1) sum[k] += first[n * 4 + k] + second[n * 4 + k];
+              for (let k = 0; k < 3; k += 1) sum[k] += first[n * 4 + k] + paint[n * 4 + k];
               solid += 2;
             }
           }
@@ -207,7 +340,7 @@ window.GameView = (() => {
         if (around < 5) continue;
         for (let k = 0; k < 3; k += 1) {
           const at = i * 4 + k;
-          if (own === 1) data[at] = (first[at] + second[at]) / 2;
+          if (own === 1) data[at] = (first[at] + paint[at]) / 2;
           else if (solid) data[at] = sum[k] / solid;
           else data[at] = (first[at] + second[at] - (1 - own) * (before[0][at] + before[1][at])) / (2 * own);
         }
