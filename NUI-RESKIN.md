@@ -46,7 +46,20 @@ msbuild vMenu.sln -restore /p:Configuration=Release
 
 ## Deploy
 
-Copy the DLLs, `fxmanifest.lua` and `nui/` from `build/vMenu/` to the server. Leave its `config/` alone.
+Copy the DLLs, `fxmanifest.lua`, `client/`, `server/` and `nui/` from `build/vMenu/` to the server. Leave its `config/` alone,
+and don't replace `nui/clothes/` there: staff make those pictures in game.
+
+## Character editor
+
+Creating or editing an MP ped opens a full-screen page (`nui/editor.js`, `nui/editor.css`) instead of menus. `vMenu/menus/MpPedEditor.cs`
+opens it, answers every change with how the ped looks now, and moves the camera.
+
+- A saved ped belongs to the nsrp-characters character it was made for. That character's main ped is put on when they are
+  played, and its photo goes to `citizen.image`, which the website shows. nsrp-characters does both, over these events:
+  `vMenu:wearCitizen`, `vMenu:woreCitizen`, `vMenu:characterSaved`, `vMenu:tattoos`, `nsrp-characters:photo`.
+- `/clothingpictures [male|female] [redo]` photographs every item of clothing into `nui/clothes/`. It carries on where it stopped.
+  Restart vMenu afterwards. It needs the ace `command.clothingpictures`.
+- Names and tags of clothes are in `config/clothing.json`. Staff edit them in the editor, under Staff label.
 
 ## Notes / TODO
 

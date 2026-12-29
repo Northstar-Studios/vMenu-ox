@@ -162,8 +162,7 @@ namespace vMenuClient
             }
             if (IsAllowed(Permission.PAMenu))
             {
-                Tick += ManageCamera;
-                Tick += DisableMovement;
+                Tick += LockEditorInVehicles;
             }
             if (IsAllowed(Permission.MSPlayerBlips))
             {
@@ -249,24 +248,10 @@ namespace vMenuClient
             var godmodeAllowed = IsAllowed(Permission.POGod);
             var noRagdollAllowed = IsAllowed(Permission.PONoRagdoll);
 
-            if (MainMenu.MpPedCustomizationMenu != null && MainMenu.MpPedCustomizationMenu.appearanceMenu != null && MainMenu.MpPedCustomizationMenu.faceShapeMenu != null && MainMenu.MpPedCustomizationMenu.createCharacterMenu != null && MainMenu.MpPedCustomizationMenu.inheritanceMenu != null && MainMenu.MpPedCustomizationMenu.propsMenu != null && MainMenu.MpPedCustomizationMenu.clothesMenu != null && MainMenu.MpPedCustomizationMenu.tattoosMenu != null)
+            // Manage Player God Mode
+            if (!MpPedCustomization.EditorOpen)
             {
-                // Manage Player God Mode
-                static bool IsMpPedCreatorOpen()
-                {
-                    return
-                        MainMenu.MpPedCustomizationMenu.appearanceMenu.Visible ||
-                        MainMenu.MpPedCustomizationMenu.faceShapeMenu.Visible ||
-                        MainMenu.MpPedCustomizationMenu.createCharacterMenu.Visible ||
-                        MainMenu.MpPedCustomizationMenu.inheritanceMenu.Visible ||
-                        MainMenu.MpPedCustomizationMenu.propsMenu.Visible ||
-                        MainMenu.MpPedCustomizationMenu.clothesMenu.Visible ||
-                        MainMenu.MpPedCustomizationMenu.tattoosMenu.Visible;
-                }
-                if (!IsMpPedCreatorOpen())
-                {
-                    SetEntityInvincible(Game.PlayerPed.Handle, MainMenu.PlayerOptionsMenu.PlayerGodMode && godmodeAllowed);
-                }
+                SetEntityInvincible(Game.PlayerPed.Handle, MainMenu.PlayerOptionsMenu.PlayerGodMode && godmodeAllowed);
             }
 
             // Manage PlayerInvisible
@@ -1430,78 +1415,11 @@ namespace vMenuClient
 
         #region Player Appearance
 
-        internal static bool reverseCamera = false;
-        private static Camera camera;
-        internal static float CameraFov { get; set; } = 45;
-        internal static int CurrentCam { get; set; }
-        internal static List<KeyValuePair<Vector3, Vector3>> CameraOffsets { get; } = new List<KeyValuePair<Vector3, Vector3>>()
-        {
-            // Full body
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 2.8f, 0.3f), new Vector3(0f, 0f, 0f)),
-
-            // Head level
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 0.9f, 0.65f), new Vector3(0f, 0f, 0.6f)),
-
-            // Upper Body
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 1.4f, 0.5f), new Vector3(0f, 0f, 0.3f)),
-
-            // Lower Body
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 1.6f, -0.3f), new Vector3(0f, 0f, -0.45f)),
-
-            // Shoes
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 0.98f, -0.7f), new Vector3(0f, 0f, -0.90f)),
-
-            // Lower Arms
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 0.98f, 0.1f), new Vector3(0f, 0f, 0f)),
-
-            // Full arms
-            new KeyValuePair<Vector3, Vector3>(new Vector3(0f, 1.3f, 0.35f), new Vector3(0f, 0f, 0.15f)),
-        };
-
-        private async Task UpdateCamera(Camera oldCamera, Vector3 pos, Vector3 pointAt)
-        {
-            var newCam = CreateCam("DEFAULT_SCRIPTED_CAMERA", true);
-            var newCamera = new Camera(newCam)
-            {
-                Position = pos,
-                FieldOfView = CameraFov
-            };
-            newCamera.PointAt(pointAt);
-            oldCamera.InterpTo(newCamera, 1000, true, true);
-            while (oldCamera.IsInterpolating || !newCamera.IsActive)
-            {
-                SetEntityCollision(Game.PlayerPed.Handle, false, false);
-                //Game.PlayerPed.IsInvincible = true;
-                Game.PlayerPed.IsPositionFrozen = true;
-                await Delay(0);
-            }
-            await Delay(50);
-            oldCamera.Delete();
-            CurrentCam = newCam;
-            camera = newCamera;
-        }
-
-        private bool IsMpCharEditorOpen()
-        {
-            if (MainMenu.MpPedCustomizationMenu != null)
-            {
-                return
-                    MainMenu.MpPedCustomizationMenu.appearanceMenu.Visible ||
-                    MainMenu.MpPedCustomizationMenu.faceShapeMenu.Visible ||
-                    MainMenu.MpPedCustomizationMenu.createCharacterMenu.Visible ||
-                    MainMenu.MpPedCustomizationMenu.inheritanceMenu.Visible ||
-                    MainMenu.MpPedCustomizationMenu.propsMenu.Visible ||
-                    MainMenu.MpPedCustomizationMenu.clothesMenu.Visible ||
-                    MainMenu.MpPedCustomizationMenu.tattoosMenu.Visible;
-            }
-            return false;
-        }
-
         /// <summary>
-        /// Manages the camera for the mp character customization menu
+        /// Locks the buttons that open the character editor while the player is in a vehicle.
         /// </summary>
         /// <returns></returns>
-        private async Task ManageCamera()
+        private async Task LockEditorInVehicles()
         {
             if (Game.PlayerPed.IsInVehicle())
             {
@@ -1546,375 +1464,7 @@ namespace vMenuClient
                 }
             }
 
-            if (IsMpCharEditorOpen())
-            {
-                if (!HasAnimDictLoaded("anim@random@shop_clothes@watches"))
-                {
-                    RequestAnimDict("anim@random@shop_clothes@watches");
-                }
-                while (!HasAnimDictLoaded("anim@random@shop_clothes@watches"))
-                {
-                    await Delay(0);
-                }
-
-                while (IsMpCharEditorOpen())
-                {
-                    await Delay(0);
-
-                    var index = GetCameraIndex(MenuController.GetCurrentMenu());
-                    if (MenuController.GetCurrentMenu() == MainMenu.MpPedCustomizationMenu.propsMenu && MenuController.GetCurrentMenu().CurrentIndex == 3 && !reverseCamera)
-                    {
-                        TaskPlayAnim(Game.PlayerPed.Handle, "anim@random@shop_clothes@watches", "BASE", 8f, -8f, -1, 1, 0, false, false, false);
-                    }
-                    else
-                    {
-                        Game.PlayerPed.Task.ClearAll();
-                    }
-
-                    var xOffset = 0f;
-                    var yOffset = 0f;
-
-                    if ((Game.IsControlPressed(0, Control.ParachuteBrakeLeft) || Game.IsControlPressed(0, Control.ParachuteBrakeRight)) && !(Game.IsControlPressed(0, Control.ParachuteBrakeLeft) && Game.IsControlPressed(0, Control.ParachuteBrakeRight)))
-                    {
-                        switch (index)
-                        {
-                            case 0:
-                                xOffset = 2.2f;
-                                yOffset = -1f;
-                                break;
-                            case 1:
-                                xOffset = 0.7f;
-                                yOffset = -0.45f;
-                                break;
-                            case 2:
-                                xOffset = 1.35f;
-                                yOffset = -0.4f;
-                                break;
-                            case 3:
-                                xOffset = 1.0f;
-                                yOffset = -0.4f;
-                                break;
-                            case 4:
-                                xOffset = 0.9f;
-                                yOffset = -0.4f;
-                                break;
-                            case 5:
-                                xOffset = 0.8f;
-                                yOffset = -0.7f;
-                                break;
-                            case 6:
-                                xOffset = 1.5f;
-                                yOffset = -1.0f;
-                                break;
-                            default:
-                                xOffset = 0f;
-                                yOffset = 0.2f;
-                                break;
-                        }
-                        if (Game.IsControlPressed(0, Control.ParachuteBrakeRight))
-                        {
-                            xOffset *= -1f;
-                        }
-
-                    }
-
-                    Vector3 pos;
-                    if (reverseCamera)
-                    {
-                        pos = GetOffsetFromEntityInWorldCoords(Game.PlayerPed.Handle, (CameraOffsets[index].Key.X + xOffset) * -1f, (CameraOffsets[index].Key.Y + yOffset) * -1f, CameraOffsets[index].Key.Z);
-                    }
-                    else
-                    {
-                        pos = GetOffsetFromEntityInWorldCoords(Game.PlayerPed.Handle, CameraOffsets[index].Key.X + xOffset, CameraOffsets[index].Key.Y + yOffset, CameraOffsets[index].Key.Z);
-                    }
-
-                    var pointAt = GetOffsetFromEntityInWorldCoords(Game.PlayerPed.Handle, CameraOffsets[index].Value.X, CameraOffsets[index].Value.Y, CameraOffsets[index].Value.Z);
-
-                    if (Game.IsControlPressed(0, Control.MoveLeftOnly))
-                    {
-                        Game.PlayerPed.Task.LookAt(GetOffsetFromEntityInWorldCoords(Game.PlayerPed.Handle, 1.2f, .5f, .7f), 1100);
-                    }
-                    else if (Game.IsControlPressed(0, Control.MoveRightOnly))
-                    {
-                        Game.PlayerPed.Task.LookAt(GetOffsetFromEntityInWorldCoords(Game.PlayerPed.Handle, -1.2f, .5f, .7f), 1100);
-                    }
-                    else
-                    {
-                        Game.PlayerPed.Task.LookAt(GetOffsetFromEntityInWorldCoords(Game.PlayerPed.Handle, 0f, .5f, .7f), 1100);
-                    }
-
-                    if (Game.IsControlJustReleased(0, Control.Jump))
-                    {
-                        var Pos = Game.PlayerPed.Position;
-                        SetEntityCollision(Game.PlayerPed.Handle, true, true);
-                        FreezeEntityPosition(Game.PlayerPed.Handle, false);
-                        TaskGoStraightToCoord(Game.PlayerPed.Handle, Pos.X, Pos.Y, Pos.Z, 8f, 1600, Game.PlayerPed.Heading + 180f, 0.1f);
-                        var timer = GetGameTimer();
-                        while (true)
-                        {
-                            await Delay(0);
-                            //DisplayRadar(false);
-                            Game.DisableAllControlsThisFrame(0);
-                            if (GetGameTimer() - timer > 1600)
-                            {
-                                break;
-                            }
-                        }
-                        ClearPedTasks(Game.PlayerPed.Handle);
-                        Game.PlayerPed.PositionNoOffset = Pos;
-                        FreezeEntityPosition(Game.PlayerPed.Handle, true);
-                        SetEntityCollision(Game.PlayerPed.Handle, false, false);
-                        reverseCamera = !reverseCamera;
-                    }
-
-                    SetEntityCollision(Game.PlayerPed.Handle, false, false);
-                    //Game.PlayerPed.IsInvincible = true;
-                    Game.PlayerPed.IsPositionFrozen = true;
-
-                    if (!DoesCamExist(CurrentCam))
-                    {
-                        CurrentCam = CreateCam("DEFAULT_SCRIPTED_CAMERA", true);
-                        camera = new Camera(CurrentCam)
-                        {
-                            Position = pos,
-                            FieldOfView = CameraFov
-                        };
-                        camera.PointAt(pointAt);
-                        RenderScriptCams(true, false, 0, false, false);
-                        camera.IsActive = true;
-                    }
-                    else
-                    {
-                        if (camera.Position != pos)
-                        {
-                            await UpdateCamera(camera, pos, pointAt);
-                        }
-                    }
-                }
-
-                SetEntityCollision(Game.PlayerPed.Handle, true, true);
-
-                Game.PlayerPed.IsPositionFrozen = false;
-
-                DisplayHud(true);
-                DisplayRadar(true);
-
-                if (HasAnimDictLoaded("anim@random@shop_clothes@watches"))
-                {
-                    RemoveAnimDict("anim@random@shop_clothes@watches");
-                }
-
-                reverseCamera = false;
-            }
-            else
-            {
-                if (camera != null)
-                {
-                    ClearCamera();
-                    camera = null;
-                }
-            }
-        }
-
-        private int GetCameraIndex(Menu menu)
-        {
-            if (menu != null)
-            {
-                if (menu == MainMenu.MpPedCustomizationMenu.inheritanceMenu)
-                {
-                    return 1;
-                }
-                else if (menu == MainMenu.MpPedCustomizationMenu.clothesMenu)
-                {
-                    return menu.CurrentIndex switch
-                    {
-                        // masks
-                        0 => 1,
-                        // upper body
-                        1 => 2,
-                        // lower body
-                        2 => 3,
-                        // bags & parachutes
-                        3 => 2,
-                        // shoes
-                        4 => 4,
-                        // scarfs & chains
-                        5 => 2,
-                        // shirt & accessory
-                        6 => 2,
-                        // body armor & accessory
-                        7 => 2,
-                        // badges & logos
-                        8 => 0,
-                        // shirt overlay & jackets
-                        9 => 2,
-                        _ => 0,
-                    };
-                }
-                else if (menu == MainMenu.MpPedCustomizationMenu.propsMenu)
-                {
-                    return menu.CurrentIndex switch
-                    {
-                        // 0 = hats & helmets
-                        // 1 = glasses
-                        // 2 = misc props
-                        0 or 1 or 2 => 1,
-
-                        // 3 = watches
-                        3 => reverseCamera ? 5 : 6,
-
-                        // 4 = bracelets
-                        4 => 5,
-
-                        _ => 0,
-                    };
-                }
-                else if (menu == MainMenu.MpPedCustomizationMenu.appearanceMenu)
-                {
-                    return menu.CurrentIndex switch
-                    {
-                        // 0 = hair style
-                        // 1 = hair color
-                        // 2 = hair highlight color
-                        // 3 = blemishes
-                        // 4 = blemishes opacity
-                        // 5 = beard style
-                        // 6 = beard opacity
-                        // 7 = beard color
-                        // 8 = eyebrows style
-                        // 9 = eyebrows opacity
-                        // 10 = eyebrows color
-                        // 11 = ageing style
-                        // 12 = ageing opacity
-                        // 13 = makeup style
-                        // 14 = makeup opacity
-                        // 15 = makeup color
-                        // 16 = blush style
-                        // 17 = blush opacity
-                        // 18 = blush color
-                        // 19 = complexion style
-                        // 20 = complexion opacity
-                        // 21 = sun damage style
-                        // 22 = sun damage opacity
-                        // 23 = lipstick style
-                        // 24 = lipstick opacity
-                        // 25 = lipstick color
-                        // 26 = moles and freckles style
-                        // 27 = moles and freckles opacity
-                        0 or 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 or 21 or 22 or 23 or 24 or 25 or 26 or 27 => 1,
-
-                        // 28 = chest hair style
-                        // 29 = chest hair opacity
-                        // 30 = chest hair color
-                        // 31 = body blemishes style
-                        // 32 = body blemishes opacity
-                        28 or 29 or 30 or 31 or 32 => 2,
-
-                        // 33 = eye colors
-                        33 => 1,
-
-                        _ => 0,
-                    };
-                }
-                else if (menu == MainMenu.MpPedCustomizationMenu.tattoosMenu)
-                {
-                    return menu.CurrentIndex switch
-                    {
-                        // 0 = head
-                        0 => 1,
-
-                        // 1 = torso
-                        1 => 2,
-
-                        // 2 = left arm
-                        // 3 = right arm
-                        2 or 3 => 6,
-
-                        // 4 = left leg 
-                        // 5 = right leg
-                        4 or 5 => 3,
-
-                        // 6 = badges
-                        6 => 2,
-
-                        _ => 0,
-                    };
-                }
-                else if (menu == MainMenu.MpPedCustomizationMenu.faceShapeMenu)
-                {
-                    var item = menu.GetCurrentMenuItem();
-                    if (item != null)
-                    {
-                        if (item.GetType() == typeof(MenuSliderItem))
-                        {
-                            return 1;
-                        }
-                    }
-                    return 0;
-                }
-            }
-            return 0;
-        }
-
-        internal static void ClearCamera()
-        {
-            camera.IsActive = false;
-            RenderScriptCams(false, false, 0, false, false);
-            DestroyCam(CurrentCam, false);
-            CurrentCam = -1;
-            camera.Delete();
-        }
-
-        /// <summary>
-        /// Disables movement while the mp character creator is open.
-        /// </summary>
-        /// <returns></returns>
-        private async Task DisableMovement()
-        {
-            if (IsMpCharEditorOpen())
-            {
-                Game.DisableControlThisFrame(0, Control.MoveDown);
-                Game.DisableControlThisFrame(0, Control.MoveDownOnly);
-                Game.DisableControlThisFrame(0, Control.MoveLeft);
-                Game.DisableControlThisFrame(0, Control.MoveLeftOnly);
-                Game.DisableControlThisFrame(0, Control.MoveLeftRight);
-                Game.DisableControlThisFrame(0, Control.MoveRight);
-                Game.DisableControlThisFrame(0, Control.MoveRightOnly);
-                Game.DisableControlThisFrame(0, Control.MoveUp);
-                Game.DisableControlThisFrame(0, Control.MoveUpDown);
-                Game.DisableControlThisFrame(0, Control.MoveUpOnly);
-                Game.DisableControlThisFrame(0, Control.NextCamera);
-                Game.DisableControlThisFrame(0, Control.LookBehind);
-                Game.DisableControlThisFrame(0, Control.LookDown);
-                Game.DisableControlThisFrame(0, Control.LookDownOnly);
-                Game.DisableControlThisFrame(0, Control.LookLeft);
-                Game.DisableControlThisFrame(0, Control.LookLeftOnly);
-                Game.DisableControlThisFrame(0, Control.LookLeftRight);
-                Game.DisableControlThisFrame(0, Control.LookRight);
-                Game.DisableControlThisFrame(0, Control.LookRightOnly);
-                Game.DisableControlThisFrame(0, Control.LookUp);
-                Game.DisableControlThisFrame(0, Control.LookUpDown);
-                Game.DisableControlThisFrame(0, Control.LookUpOnly);
-                Game.DisableControlThisFrame(0, Control.Aim);
-                Game.DisableControlThisFrame(0, Control.AccurateAim);
-                Game.DisableControlThisFrame(0, Control.Cover);
-                Game.DisableControlThisFrame(0, Control.Duck);
-                Game.DisableControlThisFrame(0, Control.Jump);
-                Game.DisableControlThisFrame(0, Control.SelectNextWeapon);
-                Game.DisableControlThisFrame(0, Control.PrevWeapon);
-                Game.DisableControlThisFrame(0, Control.WeaponSpecial);
-                Game.DisableControlThisFrame(0, Control.WeaponSpecial2);
-                Game.DisableControlThisFrame(0, Control.WeaponWheelLeftRight);
-                Game.DisableControlThisFrame(0, Control.WeaponWheelNext);
-                Game.DisableControlThisFrame(0, Control.WeaponWheelPrev);
-                Game.DisableControlThisFrame(0, Control.WeaponWheelUpDown);
-                Game.DisableControlThisFrame(0, Control.VehicleExit);
-                Game.DisableControlThisFrame(0, Control.Enter);
-            }
-            else
-            {
-                await Delay(0);
-            }
+            await Delay(100);
         }
         #endregion
 
@@ -1930,7 +1480,7 @@ namespace vMenuClient
                 var restoreDefault = false;
                 if (MainMenu.MiscSettingsMenu.MiscRespawnDefaultCharacter)
                 {
-                    if (!string.IsNullOrEmpty(GetResourceKvpString("vmenu_default_character")))
+                    if (MainMenu.MpPedCustomizationMenu != null && !string.IsNullOrEmpty(MpPedCustomization.DefaultCharacterName()))
                     {
                         restoreDefault = true;
                     }
@@ -1967,7 +1517,7 @@ namespace vMenuClient
 
                 if (restoreDefault)
                 {
-                    await MainMenu.MpPedCustomizationMenu.SpawnThisCharacter(GetResourceKvpString("vmenu_default_character"), false);
+                    await MainMenu.MpPedCustomizationMenu.SpawnThisCharacter(MpPedCustomization.DefaultCharacterName(), false);
                 }
                 else
                 {

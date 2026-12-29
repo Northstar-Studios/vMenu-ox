@@ -96,6 +96,7 @@ Lua-added categories are re-attached on rebuild.
 |---|---|---|
 | `vmenu_nui_side` | convar | `left` / `center` / `right` menu alignment |
 | `config/addon_vehicles.json` | file | addon vehicle categories + optional `ace` |
+| `config/clothing.json` | file | names and tags of clothes in the character editor |
 | `config/addon_weapons.json` | file | addon weapon categories + optional `ace` |
 | `addons/*.lua` | folder | your Lua menu addons (client) |
 | `server/addons/*.lua` | folder | your Lua addon server logic |

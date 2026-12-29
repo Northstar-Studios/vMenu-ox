@@ -575,46 +575,6 @@ namespace vMenuClient
             if (ConfigOptionsSetupComplete)
             {
                 #region Handle Opening/Closing of the menu.
-                var tmpMenu = GetOpenMenu();
-                if (MpPedCustomizationMenu != null)
-                {
-                    static bool IsOpen()
-                    {
-                        return
-                            MpPedCustomizationMenu.appearanceMenu.Visible ||
-                            MpPedCustomizationMenu.faceShapeMenu.Visible ||
-                            MpPedCustomizationMenu.createCharacterMenu.Visible ||
-                            MpPedCustomizationMenu.inheritanceMenu.Visible ||
-                            MpPedCustomizationMenu.propsMenu.Visible ||
-                            MpPedCustomizationMenu.clothesMenu.Visible ||
-                            MpPedCustomizationMenu.tattoosMenu.Visible;
-                    }
-
-                    if (IsOpen())
-                    {
-                        if (tmpMenu == MpPedCustomizationMenu.createCharacterMenu)
-                        {
-                            MpPedCustomization.DisableBackButton = true;
-                        }
-                        else
-                        {
-                            MpPedCustomization.DisableBackButton = false;
-                        }
-                        MpPedCustomization.DontCloseMenus = true;
-                    }
-                    else
-                    {
-                        MpPedCustomization.DisableBackButton = false;
-                        MpPedCustomization.DontCloseMenus = false;
-                    }
-                }
-
-                if (Game.IsDisabledControlJustReleased(0, Control.PhoneCancel) && MpPedCustomization.DisableBackButton)
-                {
-                    await Delay(0);
-                    Notify.Alert("You must save your ped first before exiting, or click the ~r~Exit Without Saving~s~ button.");
-                }
-
                 //if (Game.CurrentInputMode == InputMode.MouseAndKeyboard)
                 //{
                 //    if (Game.IsControlJustPressed(0, (Control)NoClipKey) && IsAllowed(Permission.NoClip) && UpdateOnscreenKeyboard() != 0)

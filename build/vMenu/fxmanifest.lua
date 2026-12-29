@@ -29,6 +29,10 @@ files {
     'nui/index.html',
     'nui/style.css',
     'nui/app.js',
+    'nui/editor.css',
+    'nui/editor.js',
+    'nui/gameview.js',
+    'nui/clothes/*',
     'nui/fonts/*.woff2',
     'nui/sounds/*.wav',
     'images/*.png'
@@ -45,6 +49,7 @@ server_scripts {
     'vMenuServer.net.dll',
     'config/config_server.lua',
     'server/*.lua',
+    'server/clothing.js',
     'server/addons/*.lua'
 }
 

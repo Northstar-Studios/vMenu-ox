@@ -526,4 +526,7 @@
 
   place(savedPosition());
   loadSounds();
+
+  // The character editor uses these too.
+  window.VMenu = { el, flag, post, svg, play };
 })();

@@ -116,6 +116,9 @@ namespace vMenuClient
             public string WalkingStyle;
             public string FacialExpression;
             public string Category;
+            // The character (citizen) from nsrp-characters this ped belongs to. 0 when it has none.
+            public int CitizenId;
+            public string CitizenName;
         }
     }
 }
