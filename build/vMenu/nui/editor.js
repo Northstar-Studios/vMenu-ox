@@ -235,7 +235,9 @@
       const { top, bottom } = node.getBoundingClientRect();
       if (node.item.key && bottom > view.top && top < view.bottom) list.push({ id, value: node.item.value, texture: 0 });
     });
-    return list.filter((want) => !shots.has(shotKey(want)));
+    // The worn item is both a tile and a texture, but its picture is needed once.
+    const seen = new Set(shots.keys());
+    return list.filter((want) => !seen.has(shotKey(want)) && seen.add(shotKey(want)));
   }
 
   function showShot(want, picture) {
@@ -443,10 +445,10 @@
   function putPicture(face, source) {
     if (!source) return;
     const image = el('img');
-    image.loading = 'lazy';
     image.decoding = 'async';
     image.alt = '';
     image.addEventListener('load', () => {
+      if (!image.isConnected) return; // another picture took its place
       flag(face, 'picture', true);
       face.querySelectorAll('img').forEach((old) => { if (old !== image) old.remove(); });
     });
