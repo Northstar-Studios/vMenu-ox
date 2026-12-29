@@ -222,7 +222,7 @@
     filter: ['18 18', '<path d="M1.500 2.500h15l-5.700 7v6.300l-3.600-2V9.500l-5.700-7Z"/>'],
     tick: ['14 14', '<path d="m1.500 7.200 1.700-1.700 2.500 2.500 5.200-5.200 1.700 1.700-6.900 6.900-4.200-4.200Z"/>'],
   };
-  const icon = (name) => svg(...ICONS[name]);
+  const icon = (name) => (ICONS[name] ? svg(...ICONS[name]) : svg('256 256', window.EDITOR_ICONS[name] || ''));
 
   function button(className, text, action) {
     const node = el('button', className, text);
@@ -290,11 +290,15 @@
     ui.tabs.forEach((node, i) => flag(node, 'on', TABS[i] === tab));
     ui.categories.replaceChildren(...categoriesOf(tab).map((c, i) => {
       const node = button('ed-category', '', () => openCategory(c));
-      node.append(el('span', '', c.label), el('b'));
+      node.append(icon(c.id), el('span', '', c.label), el('b'));
       node.category = c;
       node.style.setProperty('--i', i);
       return node;
     }));
+    ui.heading.textContent = tab.label;
+    ui.heading.style.animation = 'none';
+    void ui.heading.offsetWidth;
+    ui.heading.style.animation = '';
     if (!quiet) sound('select');
     openCategory(last[tab.id] || categoriesOf(tab)[0], true, direction);
   }
@@ -475,6 +479,7 @@
         button('ed-wide', `Remove all from ${c.label.toLowerCase()}`, () => { sound('select'); change('clearTattoos', c.index, 0); }),
         button('ed-wide', 'Remove every tattoo', () => { sound('select'); change('clearTattoos', -1, 0); })));
     }
+    if (tab.id === 'face') parts.push(section('Not sure?', button('ed-wide', 'Random face', () => { sound('select'); change('randomize', 0, 0); })));
     ui.options.replaceChildren(...parts);
   }
 
@@ -651,8 +656,13 @@
 
   // The page itself
 
-  function hint(keys, text) {
-    return el('span', 'hint', ...keys.map((k) => el('kbd', '', k)), el('span', '', text));
+  /** A key with what it does. Mouse buttons are pictures; a hint with an action can be clicked too. */
+  function hint(keys, text, action) {
+    const parts = [...keys.map((k) => (window.EDITOR_ICONS[k] ? icon(k) : el('kbd', '', k))), el('span', '', text)];
+    if (!action) return el('span', 'ed-hint', ...parts);
+    const node = button('ed-hint', '', action);
+    node.append(...parts);
+    return node;
   }
 
   function build() {
@@ -661,7 +671,7 @@
     ui.tabs = TABS.map((t) => button('ed-tab', t.label, () => openTab(t)));
     const turn = (by) => openTab(TABS[(TABS.indexOf(tab) + by + TABS.length) % TABS.length]);
     ui.turn = turn;
-    const tabs = el('nav', 'ed-tabs', button('ed-tab ed-tab--key', 'Q', () => turn(-1)), ...ui.tabs, button('ed-tab ed-tab--key', 'E', () => turn(1)));
+    const tabs = el('nav', 'ed-tabs', button('ed-tab ed-tab--key', el('kbd', '', 'Q'), () => turn(-1)), ...ui.tabs, button('ed-tab ed-tab--key', el('kbd', '', 'E'), () => turn(1)));
 
     ui.search = el('input');
     ui.search.type = 'text';
@@ -693,24 +703,25 @@
 
     ui.categories = el('nav', 'ed-categories');
     ui.grid = el('div', 'ed-grid');
-    ui.left = el('div', 'ed-left', tabs, bar, el('div', 'ed-body', ui.categories, ui.grid));
+    ui.heading = el('h1');
+    ui.left = el('div', 'ed-left', ui.heading, el('div', 'ed-body', ui.categories, el('div', 'ed-items', bar, ui.grid)));
 
     ui.title = el('h2');
     ui.choice = el('p', 'ed-choice');
     ui.options = el('div', 'ed-options');
-    const who = el('div', 'ed-who', el('b', '', data.saved ? data.name : `New ${data.male ? 'male' : 'female'} character`),
-      el('span', '', data.another ? `Belongs to ${data.owner}` : data.citizen ? `For ${data.citizen}` : 'Not tied to a character'));
-    ui.right = el('aside', 'ed-right', who, el('div', 'ed-title', ui.title, ui.choice), ui.options,
+    const who = el('div', 'ed-who', icon('person'), el('b', '', (data.another ? data.owner : data.citizen) || 'No character'));
+    ui.right = el('aside', 'ed-right', el('div', 'ed-title', ui.title, ui.choice), ui.options,
       el('div', 'ed-menu',
-        button('', 'Random face', () => { sound('select'); change('randomize', 0, 0); }),
-        button('', 'Leave', askLeave),
-        button('ed-main', 'Save character', askSave)));
+        el('div', 'ed-ped', el('span', '', data.saved ? 'Editing' : 'New ped'), el('b', '', data.saved ? data.name : data.male ? 'Male' : 'Female')),
+        button('', 'Save character', askSave)));
 
     ui.window = el('div', 'ed-windows');
     ui.window.hidden = true;
     ui.curtain = el('div', 'ed-curtain', el('p', '', `Taking a photo of ${data.citizen}`));
-    const hints = el('footer', 'ed-hints', hint(['Q', 'E'], 'Tabs'), hint(['←', '→'], 'Try on'), hint(['Drag'], 'Turn'), hint(['Right drag'], 'Move camera'), hint(['Scroll'], 'Zoom'), hint(['F'], 'Reset view'));
-    root.replaceChildren(ui.stage, ui.left, ui.right, hints, ui.window, ui.curtain);
+    const hints = el('footer', 'ed-hints',
+      el('div', '', hint(['mouseRight'], 'Move camera'), hint(['mouseLeft'], 'Rotate'), hint(['mouseWheel'], 'Zoom'), hint(['F'], 'Reset')),
+      el('div', '', hint(['←', '→'], 'Try on'), hint(['Esc'], 'Exit', askLeave), hint(['Tab'], 'Save', askSave)));
+    root.replaceChildren(ui.stage, tabs, who, ui.left, ui.right, hints, ui.window, ui.curtain);
 
     ui.stage.addEventListener('pointerdown', (e) => {
       document.activeElement?.blur();
@@ -741,7 +752,13 @@
       else askLeave();
       return;
     }
-    if (closeWindow || typing || e.ctrlKey || e.altKey) return;
+    if (closeWindow) return;
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      askSave();
+      return;
+    }
+    if (typing || e.ctrlKey || e.altKey) return;
     // Four tiles in a row.
     const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[e.key];
     if (by) {
