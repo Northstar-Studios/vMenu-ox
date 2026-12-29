@@ -122,7 +122,7 @@
         if (i === c.none) return { name: 'None', number: undefined };
         const label = labelOf(id, i);
         const key = keyOf(id, i);
-        return { key, name: label?.name || `${c.label} ${i}`, tag: label?.tag, image: pictures.has(key) ? `clothes/${key}.webp` : null };
+        return { key, name: label?.name || `${c.label} ${i}`, tag: label?.tag, image: shots.get(`${key}_0`) || (pictures.has(key) ? `clothes/${key}.webp` : null) };
       });
     }
     return list;
@@ -153,9 +153,9 @@
   const sound = (name) => play(name, volume);
 
   async function send(name, body) {
-    if (!name.startsWith('editorTexture')) {
-      // Whatever the player does comes before the pictures of textures.
-      stopPictures();
+    if (!/^editor(Booth|Collections)/.test(name)) {
+      // The camera has to stand still for pictures, and what is put on has to be seen.
+      if (name === 'editorView' || picturing?.near) stopPictures();
       planPictures();
     }
     const reply = await post(name, body);
@@ -178,70 +178,197 @@
     }
   }
 
-  // Pictures of textures. The game puts each texture on the ped and the page photographs it, close up.
-  // Meanwhile a still of the game covers the view, so that the ped is not seen changing.
+  // Pictures of clothes, made while the menu is open. In the game a mannequin with no body wears one thing at
+  // a time, behind the left panel. A still covers that part of the view, so the player never sees it.
+  // When something in the world is in the way, the still covers everything and the mannequin comes closer.
 
-  const textures = new Map(); // item of clothing -> pictures by texture
+  const shots = new Map(); // 'm_c11_55_0', the last being the texture -> picture, or null when there is nothing to see
+  const collections = {}; // 'm_c11' -> which add-on each run of items is from
+  const TALL = 0.39; // of the screen
+  const SHAPE = 264 / 184;
   let pictureTimer = null;
   let picturing = null;
   let canPicture = true;
   const frame = () => new Promise(requestAnimationFrame);
   const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
+  // They are kept on the player's PC, for two weeks in case the clothes are changed.
+  const KEEP = 14 * 24 * 60 * 60 * 1000;
+  const saved = new Promise((done) => {
+    try {
+      const ask = indexedDB.open('vmenu-clothes', 1);
+      ask.onupgradeneeded = () => ask.result.createObjectStore('pictures');
+      ask.onsuccess = () => done(ask.result);
+      ask.onerror = () => done(null);
+    } catch {
+      done(null);
+    }
+  });
+
+  async function onDisk(mode, work) {
+    const db = await saved;
+    if (!db) return undefined;
+    return new Promise((done) => {
+      try {
+        const ask = work(db.transaction('pictures', mode).objectStore('pictures'));
+        ask.onsuccess = () => done(ask.result);
+        ask.onerror = () => done(undefined);
+      } catch {
+        done(undefined);
+      }
+    });
+  }
+
+  function forgetPictures() {
+    stopPictures();
+    onDisk('readwrite', (store) => store.clear()).then(() => {
+      shots.clear();
+      if (!data || !category) return;
+      drawTiles();
+      drawRight();
+      refresh();
+      scrollToWorn();
+    });
+  }
+
+  const shotKey = ({ id, value, texture }) => `${keyOf(id, value)}_${texture}`;
+
+  /** The same item keeps this name when other clothes are added before it. */
+  function diskKey({ id, value, texture }) {
+    const runs = collections[`${data.male ? 'm' : 'f'}_${id}`] || [];
+    const run = runs.filter((r) => r.from <= value).pop() || { from: 0, name: '' };
+    return `${data.male ? 'm' : 'f'} ${id} ${run.name} ${value - run.from} ${texture}`;
+  }
+
   function stopPictures() {
     clearTimeout(pictureTimer);
     if (picturing) picturing.stop = true;
   }
 
-  function planPictures() {
+  function planPictures(wait = 650) {
     clearTimeout(pictureTimer);
-    if (canPicture) pictureTimer = setTimeout(takePictures, 700);
+    if (canPicture) pictureTimer = setTimeout(takePictures, wait);
+  }
+
+  /** What still needs a picture: the textures of the item that is worn, then the tiles in view. */
+  function wanted() {
+    const id = category.kind === 'hair' ? 'c2' : category.id;
+    const list = [];
+    if (category.kind === 'part') {
+      const { value, textures } = values.parts[id];
+      if (value >= 0 && textures > 1) for (let i = 0; i < textures; i += 1) list.push({ id, value, texture: i });
+    }
+    const from = ui.grid.scrollTop + ui.grid.offsetTop;
+    tiles.forEach((node) => {
+      if (node.item.key && node.offsetTop + node.offsetHeight > from && node.offsetTop < from + ui.grid.clientHeight) list.push({ id, value: node.item.value, texture: 0 });
+    });
+    return list.filter((want) => !shots.has(shotKey(want)));
+  }
+
+  function showShot(want, picture) {
+    shots.set(shotKey(want), picture);
+    if (!data || !category) return;
+    if (!want.texture) {
+      const node = tiles.find((n) => n.item.key === keyOf(want.id, want.value));
+      if (node) putPicture(node.firstChild, picture);
+    }
+    if (category.id === want.id && values.parts[want.id].value === want.value) showTexture(want.texture, picture);
+  }
+
+  /** Where the mannequin goes on the screen, and what to cover. */
+  function boothPlace(near) {
+    const edge = ui.left.offsetLeft + ui.left.offsetWidth;
+    const tall = near ? 0.8 : TALL;
+    const x = near ? innerWidth / 2 : edge - (TALL * innerHeight * SHAPE) / 2;
+    const y = innerHeight * (near ? 0.5 : 0.54);
+    // Things at the side of the view are drawn wider than they are.
+    const aside = ((x / innerWidth - 0.5) * 2 * innerWidth * Math.tan((21 * Math.PI) / 180)) / innerHeight;
+    const height = tall * innerHeight;
+    const width = height * SHAPE * Math.hypot(1, aside);
+    return { x: x / innerWidth, y: y / innerHeight, tall, edge, rect: { x: x - width / 2, y: y - height / 2, width, height } };
   }
 
   async function takePictures() {
-    if (!data || !category || category.kind !== 'part' || root.dataset.leaving !== undefined) return;
-    if (picturing || ui.stage.dataset.held !== undefined) {
-      planPictures();
+    if (!data || !category || !['part', 'hair'].includes(category.kind) || root.dataset.leaving !== undefined) return;
+    if (picturing || ui.stage.dataset.held !== undefined || !ui.window.hidden) {
+      planPictures(200);
       return;
     }
-    const { id } = category;
-    const { value, textures: count } = values.parts[id];
-    const key = keyOf(id, value);
-    const taken = textures.get(key) || [];
-    const missing = Array.from({ length: count }, (_, i) => i).filter((i) => !taken[i]);
-    if (value < 0 || count < 2 || !missing.length) return;
-
-    const still = window.GameView.take(innerWidth, innerHeight);
-    if (window.GameView.isEmpty(still)) {
-      canPicture = false;
-      drawRight();
-      refresh();
-      return;
-    }
-    const run = { stop: false };
+    const run = { stop: false, near: false, category };
     picturing = run;
-    textures.set(key, taken);
-    still.className = 'ed-still';
-    root.prepend(still);
+    const going = () => !run.stop && data && category === run.category;
+    let still = null;
+    let booth = null;
+    let without = null;
     try {
-      // The still has to be on screen before the ped changes.
-      await frame();
-      await frame();
-      await pause(50);
-      if (!run.stop && (await send('editorTextures', { id, value })).ok) {
-        for (const i of missing) {
-          if (run.stop || !(await send('editorTexture', { value: i })).ok || run.stop) break;
-          await frame();
-          taken[i] = window.GameView.take(132, 99).toDataURL('image/webp', 0.85);
-          if (data && category?.id === id && values.parts[id].value === value) showTexture(i, taken[i]);
+      const id = category.kind === 'hair' ? 'c2' : category.id;
+      const group = `${data.male ? 'm' : 'f'}_${id}`;
+      if (!collections[group]) collections[group] = (await send('editorCollections', { id })).runs || [];
+
+      const absent = new Set(); // not on this PC either
+      while (going()) {
+        const list = wanted();
+        const unread = list.filter((want) => !absent.has(shotKey(want)));
+        if (unread.length) {
+          const found = await Promise.all(unread.map((want) => onDisk('readonly', (store) => store.get(diskKey(want)))));
+          if (!going()) break;
+          unread.forEach((want, i) => {
+            if (found[i] && Date.now() - found[i].at < KEEP) showShot(want, found[i].image);
+            else absent.add(shotKey(want));
+          });
+          continue;
         }
+        const [want] = list;
+        if (!want) break;
+
+        if (!booth) {
+          still = window.GameView.take(innerWidth, innerHeight);
+          if (window.GameView.isEmpty(still)) {
+            canPicture = false;
+            still = null;
+            drawRight();
+            refresh();
+            break;
+          }
+          still.className = 'ed-still';
+          booth = boothPlace(false);
+          still.style.setProperty('--edge', `${booth.edge + innerHeight * 0.03}px`);
+          root.prepend(still);
+          // The still has to be on screen before the mannequin is.
+          await frame();
+          await frame();
+          await pause(50);
+          if (!going()) break;
+          const open = (near) => send('editorBooth', { id, x: booth.x, y: booth.y, tall: booth.tall, near });
+          let { ok } = await open(false);
+          if (!ok && going()) {
+            run.near = true;
+            booth = boothPlace(true);
+            still.style.setProperty('--edge', '200vw');
+            await frame();
+            await frame();
+            await pause(50);
+            ok = going() && (await open(true)).ok;
+          }
+          if (!ok || !(await send('editorBoothItem', { value: -1, texture: 0 })).ok || !going()) break;
+          await frame();
+          without = window.GameView.take(264, 184, booth.rect);
+        }
+
+        if (!(await send('editorBoothItem', want)).ok || !going()) break;
+        await frame();
+        const picture = window.GameView.difference(window.GameView.take(264, 184, booth.rect), without)?.toDataURL('image/webp', 0.85) || null;
+        if (picture) onDisk('readwrite', (store) => store.put({ at: Date.now(), image: picture }, diskKey(want)));
+        showShot(want, picture);
       }
     } catch (error) {
-      console.warn('The textures could not be photographed', error);
+      console.warn('The clothes could not be photographed', error);
     }
-    send('editorTexturesEnd', {}).catch(() => {});
-    await pause(130);
-    still.remove();
+    if (booth) {
+      send('editorBoothEnd', {}).catch(() => {});
+      await pause(130);
+    }
+    still?.remove();
     picturing = null;
   }
 
@@ -275,7 +402,8 @@
 
   /** The middle of the gap between the two panels, where the character stands. */
   function middle() {
-    const at = (ui.left.getBoundingClientRect().right + ui.right.getBoundingClientRect().left) / 2 / innerWidth;
+    // Not their rectangles, which move while the panels slide in.
+    const at = (ui.left.offsetLeft + ui.left.offsetWidth + ui.right.offsetLeft) / 2 / innerWidth;
     ui.ped.style.left = `${at * 100}%`;
     return at;
   }
@@ -404,19 +532,25 @@
     return [...new Set(Object.values(clothing.labels).map((l) => l.tag).filter(Boolean))].sort();
   }
 
+  function putPicture(face, source) {
+    if (!source) return;
+    const image = el('img');
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.alt = '';
+    image.addEventListener('load', () => {
+      flag(face, 'picture', true);
+      face.querySelectorAll('img').forEach((old) => { if (old !== image) old.remove(); });
+    });
+    image.addEventListener('error', () => image.remove());
+    image.src = source;
+    face.append(image);
+  }
+
   function tile(item, i) {
     const number = item.number === undefined ? '' : String(item.number);
     const face = el('span', 'ed-tile__face', el('i', '', item.name === 'None' ? 'None' : number));
-    if (item.image) {
-      const image = el('img');
-      image.loading = 'lazy';
-      image.decoding = 'async';
-      image.alt = '';
-      image.addEventListener('load', () => flag(face, 'picture', true));
-      image.addEventListener('error', () => image.remove());
-      image.src = item.image;
-      face.append(image);
-    }
+    putPicture(face, item.image);
     const node = button('ed-tile', face, () => {
       sound('select');
       pick(category, item.value);
@@ -469,6 +603,7 @@
       show(worn(category));
     }
     ui.grid.scrollTop = 0;
+    planPictures();
     flag(ui.grid, 'list', category.kind === 'features');
     ui.grid.style.setProperty('--from', `${direction * 3}rem`);
     ui.grid.style.animation = 'none';
@@ -560,11 +695,12 @@
   function showTexture(i, picture) {
     const node = ui.live.textures?.lastChild.childNodes[i];
     if (!node || node.querySelector('img')) return;
+    flag(node, 'waiting', false);
+    if (!picture) return;
     const image = el('img');
     image.alt = '';
     image.src = picture;
     node.prepend(image);
-    flag(node, 'waiting', false);
   }
 
   function drawTextures(now) {
@@ -583,7 +719,10 @@
         flag(node, 'waiting', canPicture);
         return node;
       }));
-      (textures.get(keyOf(category.id, now.value)) || []).forEach((picture, i) => showTexture(i, picture));
+      for (let i = 0; i < count; i += 1) {
+        const picture = shots.get(shotKey({ id: category.id, value: now.value, texture: i }));
+        if (picture !== undefined) showTexture(i, picture);
+      }
     }
     ui.live.textures.hidden = count < 2;
     holder.childNodes.forEach((n, i) => flag(n, 'on', i === texture));
@@ -788,6 +927,7 @@
 
     ui.categories = el('nav', 'ed-categories');
     ui.grid = el('div', 'ed-grid');
+    ui.grid.addEventListener('scroll', () => { if (!picturing) planPictures(120); }, { passive: true });
     ui.heading = el('h1');
     ui.left = el('div', 'ed-left', ui.heading, el('div', 'ed-body', ui.categories, el('div', 'ed-items', bar, ui.grid)));
 
@@ -870,8 +1010,8 @@
     data = { ...message, ...message.catalogue };
     values = message.values;
     volume = message.volume;
-    textures.clear();
     canPicture = true;
+    shots.forEach((picture, key) => { if (!picture) shots.delete(key); });
     changed = false;
     tab = category = null;
     onlyFavourites = false;
@@ -930,6 +1070,7 @@
         return requestAnimationFrame(() => post('characterPhoto', { citizen: message.citizen, image: window.GameView.take(480, 640).toDataURL('image/webp', 0.88) }));
       case 'clothing': return setClothing(message);
       case 'clothingShot': return photographClothes(message);
+      case 'clothingForget': return forgetPictures();
       default: return undefined;
     }
   });

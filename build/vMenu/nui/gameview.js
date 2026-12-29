@@ -32,8 +32,8 @@ window.GameView = (() => {
     gl.vertexAttribPointer(gl.getAttribLocation(program, 'at'), 2, gl.FLOAT, false, 0, 0);
   }
 
-  /** The middle of the screen as a picture of this size. */
-  function take(width, height) {
+  /** Part of the screen as a picture of this size: the middle, or { x, y, width, height } in pixels. */
+  function take(width, height, from) {
     if (!gl) start();
     gl.canvas.width = innerWidth;
     gl.canvas.height = innerHeight;
@@ -45,7 +45,8 @@ window.GameView = (() => {
     const context = picture.getContext('2d');
     context.imageSmoothingQuality = 'high';
     const part = Math.min(innerWidth, (innerHeight * width) / height);
-    context.drawImage(gl.canvas, (innerWidth - part) / 2, 0, part, innerHeight, 0, 0, width, height);
+    const { x, y, width: wide, height: tall } = from || { x: (innerWidth - part) / 2, y: 0, width: part, height: innerHeight };
+    context.drawImage(gl.canvas, x, y, wide, tall, 0, 0, width, height);
     return picture;
   }
 
@@ -66,6 +67,49 @@ window.GameView = (() => {
     return picture;
   }
 
+  /** Leaves only what is not in the other picture. Null when they are the same. */
+  function difference(picture, without) {
+    const { width, height } = picture;
+    const context = picture.getContext('2d');
+    const image = context.getImageData(0, 0, width, height);
+    const { data } = image;
+    const before = without.getContext('2d').getImageData(0, 0, width, height).data;
+    const solid = new Float32Array(width * height);
+    for (let i = 0; i < solid.length; i += 1) {
+      const at = i * 4;
+      const change = Math.max(Math.abs(data[at] - before[at]), Math.abs(data[at + 1] - before[at + 1]), Math.abs(data[at + 2] - before[at + 2]));
+      solid[i] = Math.min(1, Math.max(0, (change - 14) / 42));
+    }
+    let seen = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        // The neighbours decide about specks and pinholes.
+        let around = 0;
+        let count = 0;
+        for (let v = Math.max(0, y - 1); v <= Math.min(height - 1, y + 1); v += 1) {
+          for (let u = Math.max(0, x - 1); u <= Math.min(width - 1, x + 1); u += 1) {
+            if (u !== x || v !== y) {
+              around += solid[v * width + u];
+              count += 1;
+            }
+          }
+        }
+        around /= count;
+        const own = solid[y * width + x];
+        const alpha = around < 0.25 ? 0 : around > 0.8 ? 1 : own;
+        const at = (y * width + x) * 4;
+        // At the edges, what shows through is taken out again.
+        if (alpha > 0.05 && alpha < 1) for (let k = 0; k < 3; k += 1) data[at + k] = Math.min(255, Math.max(0, (data[at + k] - (1 - alpha) * before[at + k]) / alpha));
+        if (before[at + 1] > 120 && before[at] < 90 && before[at + 2] < 90 && alpha < 1) data[at + 1] = Math.min(data[at + 1], Math.max(data[at], data[at + 2]));
+        data[at + 3] = alpha * 255;
+        if (alpha > 0.5) seen += 1;
+      }
+    }
+    if (seen < 30) return null;
+    context.putImageData(image, 0, 0);
+    return picture;
+  }
+
   /** Whether nothing came through, so that no black pictures are shown as clothes. */
   function isEmpty(picture) {
     const small = document.createElement('canvas');
@@ -75,5 +119,5 @@ window.GameView = (() => {
     return context.getImageData(0, 0, 8, 8).data.every((v, i) => i % 4 === 3 || v < 3);
   }
 
-  return { take, cutOut, isEmpty };
+  return { take, cutOut, difference, isEmpty };
 })();

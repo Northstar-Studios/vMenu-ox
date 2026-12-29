@@ -207,6 +207,12 @@ RegisterNetEvent('vMenu:clothing:begin', function(sexes, pictures)
     end
 end)
 
+-- The menu keeps its own pictures of clothes on every player's PC. This makes them again, after changing EUP files.
+RegisterCommand('clothingrefresh', function()
+    SendNUIMessage({ action = 'clothingForget' })
+    lib.notify({ type = 'success', title = 'Clothing', description = 'The pictures of clothes will be made again.' })
+end, false)
+
 RegisterNetEvent('vMenu:clothing:refused', function(message)
     lib.notify({ type = 'error', title = 'Clothing', description = message })
 end)

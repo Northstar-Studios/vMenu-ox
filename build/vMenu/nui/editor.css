@@ -68,7 +68,7 @@
 .ed-tile__face { position: relative; flex: 1; display: grid; place-items: center; width: 100%; min-height: 0; overflow: hidden; }
 .ed-tile__face i { color: rgba(254, 254, 254, 0.42); font-size: 3rem; line-height: 1; transition: color 180ms, transform 420ms var(--ease); }
 .ed-tile__face[data-picture] i { display: none; }
-.ed-tile__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform 420ms var(--ease); }
+.ed-tile__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform 420ms var(--ease); animation: fade 260ms; }
 .ed-tile:hover .ed-tile__face i { color: var(--white); }
 .ed-tile:hover .ed-tile__face :is(i, img) { transform: scale(1.08); }
 .ed-tile:active .ed-tile__face :is(i, img) { transform: scale(0.96); transition-duration: 90ms; }
@@ -107,7 +107,7 @@
 
 .ed-textures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; padding: 0.7rem; }
 .ed-textures button { height: 6.6rem; overflow: hidden; background: rgba(254, 254, 254, 0.1); }
-.ed-textures img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 420ms var(--ease); animation: fade 260ms; }
+.ed-textures img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: transform 420ms var(--ease); animation: fade 260ms; }
 .ed-textures b { position: absolute; left: 0; bottom: 0; min-width: 2rem; padding: 0 0.5rem; background: var(--bar); font-size: 1.3rem; line-height: 1.9rem; text-align: center; }
 .ed-textures button::after { content: ''; position: absolute; inset: 0; border: 0.2rem solid transparent; transition: border-color 160ms; }
 .ed-textures button:hover::after { border-color: rgba(254, 254, 254, 0.75); }
@@ -166,7 +166,7 @@
 .ed-hints .hint { animation: none; }
 #editor kbd svg { width: 1.8rem; height: 1.8rem; }
 
-.ed-still { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ed-still { position: absolute; left: 0; top: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--edge) - 2rem), transparent var(--edge)); mask-image: linear-gradient(90deg, #000 calc(var(--edge) - 2rem), transparent var(--edge)); }
 
 /* Windows */
 .ed-windows { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.66); animation: fade 160ms; }

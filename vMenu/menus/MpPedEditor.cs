@@ -271,7 +271,7 @@ namespace vMenuClient.menus
 
         private void CloseEditor()
         {
-            EndTextures();
+            RemoveMannequin();
             EditorOpen = false;
             Post(new { action = "editorClose" });
             SetNuiFocus(false, false);
@@ -307,7 +307,7 @@ namespace vMenuClient.menus
         internal string SaveFromEditor(string name, string category, bool main)
         {
             if (!EditorOpen || _editorBusy) return "Wait a moment and try again.";
-            EndTextures();
+            EndBooth();
             name = (name ?? "").Trim();
             if (name.Length < 1 || name.Length > 30) return "Use a name of 1 to 30 characters.";
             var saveName = "mp_ped_" + name;
@@ -557,7 +557,6 @@ namespace vMenuClient.menus
         internal void Change(string kind, int id, float value, int texture)
         {
             if (!EditorOpen || _editorBusy) return;
-            EndTextures();
             var ped = Game.PlayerPed.Handle;
             var whole = (int)value;
             var look = currentCharacter.PedAppearance;
@@ -648,57 +647,211 @@ namespace vMenuClient.menus
         }
         #endregion
 
-        #region Pictures of textures
-        // While these are taken the page shows a still, so the ped and the camera can jump about.
-        private static readonly Dictionary<string, Shot> TextureShots = new()
+        #region Pictures of clothes
+        // A mannequin wears one item at a time in front of a green wall, for the page to photograph. It stands
+        // wherever the page has covered the view with a still, so the player never sees it.
+        private static readonly Dictionary<string, Shot> ClothesShots = new()
         {
-            ["c1"] = new(0.66f, 0.46f), ["c3"] = new(0.1f, 1.1f), ["c4"] = new(-0.45f, 1.1f), ["c5"] = new(0.22f, 0.9f, 180f),
-            ["c6"] = new(-0.86f, 0.46f, -25f), ["c7"] = new(0.4f, 0.5f), ["c8"] = new(0.22f, 0.85f), ["c9"] = new(0.22f, 0.85f),
-            ["c10"] = new(0.22f, 0.85f), ["c11"] = new(0.22f, 0.85f), ["p0"] = new(0.72f, 0.42f, -20f), ["p1"] = new(0.68f, 0.32f, -15f),
-            ["p2"] = new(0.68f, 0.32f, 75f), ["p6"] = new(-0.04f, 0.42f, -75f), ["p7"] = new(-0.04f, 0.42f, 75f),
+            ["c1"] = new(0.68f, 0.44f, -15f), ["c2"] = new(0.68f, 0.44f, -25f), ["c3"] = new(0.1f, 1.1f), ["c4"] = new(-0.45f, 1.1f),
+            ["c5"] = new(0.22f, 0.9f, 180f), ["c6"] = new(-0.86f, 0.44f, -25f), ["c7"] = new(0.38f, 0.6f), ["c8"] = new(0.22f, 0.85f),
+            ["c9"] = new(0.22f, 0.85f), ["c10"] = new(0.22f, 0.85f), ["c11"] = new(0.22f, 0.85f), ["p0"] = new(0.74f, 0.42f, -25f),
+            ["p1"] = new(0.68f, 0.3f, -20f), ["p2"] = new(0.68f, 0.3f, 75f), ["p6"] = new(-0.04f, 0.4f, -75f), ["p7"] = new(-0.04f, 0.4f, 75f),
         };
-        private string _texturing;
-        private int _textureOf, _textureWas;
+        private int _mannequin;
+        private string _booth;                            // what is being photographed, like c11
+        private float _boothX, _boothY, _boothTall;       // its middle and height on the screen, 0 to 1
 
-        private void WearTexture(int texture)
+        /// <summary>
+        /// Which add-on every item of a kind comes from: the number each run of items starts at, and its name.
+        /// Numbers move when clothes are added, so the page remembers pictures by these.
+        /// </summary>
+        internal object Collections(string part)
         {
-            var ped = Game.PlayerPed.Handle;
-            var index = int.Parse(_texturing.Substring(1));
-            if (_texturing[0] == 'c') SetPedComponentVariation(ped, index, _textureOf, texture, 0);
-            else SetPedPropIndex(ped, index, _textureOf, texture, true);
-        }
-
-        internal async Task<bool> BeginTextures(string part, int drawable)
-        {
-            if (!EditorOpen || _editorBusy || !TextureShots.ContainsKey(part ?? "")) return false;
-            EndTextures();
+            var runs = new List<object>();
+            if (!ClothesShots.ContainsKey(part ?? "")) return runs;
             var ped = Game.PlayerPed.Handle;
             var index = int.Parse(part.Substring(1));
-            if ((part[0] == 'c' ? GetPedDrawableVariation(ped, index) : GetPedPropIndex(ped, index)) != drawable) return false;
-            _textureOf = drawable;
-            _textureWas = Math.Max(0, part[0] == 'c' ? GetPedTextureVariation(ped, index) : GetPedPropTextureIndex(ped, index));
-            _texturing = part;
-            await BaseScript.Delay(120);
-            return _texturing == part;
+            var component = part[0] == 'c';
+            var count = component ? GetNumberOfPedDrawableVariations(ped, index) : GetNumberOfPedPropDrawableVariations(ped, index);
+            string last = null;
+            for (var i = 0; i < count; i++)
+            {
+                var name = (component ? GetPedCollectionNameFromDrawable(ped, index, i) : GetPedCollectionNameFromProp(ped, index, i)) ?? "";
+                if (name == last) continue;
+                runs.Add(new { from = i, name });
+                last = name;
+            }
+            return runs;
         }
 
-        internal async Task<bool> ShowTexture(int texture)
+        private async Task<bool> MakeMannequin()
         {
-            var part = _texturing;
-            if (part == null || texture < 0) return false;
-            WearTexture(texture);
-            var limit = GetGameTimer() + 700;
+            if (DoesEntityExist(_mannequin)) return true;
+            var player = Game.PlayerPed.Handle;
+            var model = (uint)GetEntityModel(player);
+            var male = currentCharacter.IsMale;
+            var pose = male ? "move_m@generic" : "move_f@generic";
+            RequestModel(model);
+            RequestAnimDict(pose);
+            var limit = GetGameTimer() + 3000;
+            while ((!HasModelLoaded(model) || !HasAnimDictLoaded(pose)) && GetGameTimer() < limit) await BaseScript.Delay(0);
+            if (!EditorOpen || !HasModelLoaded(model)) return false;
+            if (DoesEntityExist(_mannequin)) return true;
+
+            var at = GetEntityCoords(player, true);
+            var ped = _mannequin = CreatePed(4, model, at.X, at.Y, at.Z - 5f, 0f, false, false);
+            SetModelAsNoLongerNeeded(model);
+            FreezeEntityPosition(ped, true);
+            SetEntityCollision(ped, false, false);
+            SetEntityInvincible(ped, true);
+            SetEntityVisible(ped, false, false);
+            SetBlockingOfNonTemporaryEvents(ped, true);
+            SetPedCanPlayAmbientAnims(ped, false);
+            SetPedHeadBlendData(ped, male ? 0 : 21, male ? 0 : 21, 0, 0, 0, 0, 0.5f, 0.5f, 0f, false);
+            Undress();
+            // Standing perfectly still, so that two pictures only differ by what is worn.
+            TaskPlayAnim(ped, pose, "idle", 8f, -8f, -1, 1, 0f, false, false, false);
+            await BaseScript.Delay(150);
+            SetEntityAnimSpeed(ped, pose, "idle", 0f);
+            RemoveAnimDict(pose);
+            return EditorOpen && DoesEntityExist(_mannequin);
+        }
+
+        /// <summary>
+        /// Leaves only the head, which the page takes out of the pictures.
+        /// </summary>
+        private void Undress()
+        {
+            ClearAllPedProps(_mannequin);
+            foreach (var i in new[] { 2, 3, 4, 6, 8, 11 }) SetPedComponentVariation(_mannequin, i, -1, 0, 0);
+            foreach (var i in new[] { 0, 1, 5, 7, 9, 10 }) SetPedComponentVariation(_mannequin, i, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// Puts the mannequin in this part of the screen. Not when something in the world would be in front of it,
+        /// unless <paramref name="near"/>: then it takes up most of the screen and stands closer than the player.
+        /// </summary>
+        internal async Task<bool> OpenBooth(string part, float x, float y, float tall, bool near)
+        {
+            if (!EditorOpen || _editorBusy || !ClothesShots.ContainsKey(part ?? "") || tall < 0.05f || tall > 1f) return false;
+            EndBooth();
+            if (!await MakeMannequin()) return false;
+            _boothX = x;
+            _boothY = y;
+            _boothTall = tall;
+            if (!near && !BoothIsClear(ClothesShots[part])) return false;
+            Undress();
+            _booth = part;
+            SetEntityVisible(_mannequin, true, false);
+            await BaseScript.Delay(80);
+            return _booth == part;
+        }
+
+        /// <summary>
+        /// Where a point on the screen is, this far in front of the camera.
+        /// </summary>
+        private Vector3 OnScreen(float x, float y, float depth)
+        {
+            var half = depth * (float)Math.Tan(FOV * Math.PI / 360f);
+            var at = GetCamCoord(_camera) - (Ahead(_side) * depth) + (Ahead(_side + 90f) * ((x - 0.5f) * 2f * half * GetAspectRatio(false)));
+            at.Z += (0.5f - y) * 2f * half;
+            return at;
+        }
+
+        private float BoothDepth(Shot shot) => shot.Size / (_boothTall * 2f * (float)Math.Tan(FOV * Math.PI / 360f));
+
+        private bool BoothIsClear(Shot shot)
+        {
+            var from = GetCamCoord(_camera);
+            var depth = BoothDepth(shot) + 0.5f;
+            var wide = _boothTall * 0.7f / GetAspectRatio(false);
+            foreach (var x in new[] { -wide, 0f, wide })
+            {
+                foreach (var y in new[] { -0.45f, 0.45f })
+                {
+                    var to = OnScreen(_boothX + x, _boothY + (y * _boothTall), depth);
+                    var ray = StartExpensiveSynchronousShapeTestLosProbe(from.X, from.Y, from.Z, to.X, to.Y, to.Z, 1 | 2 | 16, Game.PlayerPed.Handle, 4);
+                    var hit = false;
+                    Vector3 end = Vector3.Zero, normal = Vector3.Zero;
+                    var entity = 0;
+                    GetShapeTestResult(ray, ref hit, ref end, ref normal, ref entity);
+                    if (hit) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Every frame, while there is something to photograph.
+        /// </summary>
+        private void DrawBooth()
+        {
+            if (_booth == null || !DoesEntityExist(_mannequin)) return;
+            var shot = ClothesShots[_booth];
+            var depth = BoothDepth(shot);
+            var at = OnScreen(_boothX, _boothY, depth);
+            var toCamera = GetCamCoord(_camera) - at;
+            toCamera.Z = 0f;
+            toCamera.Normalize();
+            var facing = (float)(Math.Atan2(-toCamera.X, toCamera.Y) * 180d / Math.PI);
+            SetEntityCoordsNoOffset(_mannequin, at.X, at.Y, at.Z - shot.Height, false, false, false);
+            SetEntityHeading(_mannequin, facing + shot.Turn);
+
+            var right = Ahead(facing + 90f);
+            var range = 1f + shot.Size;
+            Light(at + (toCamera * (0.5f + (shot.Size * 0.6f))) + (right * 0.35f), 0.35f, 255, 255, 255, range, 1.6f);
+            Light(at + (toCamera * (0.5f + (shot.Size * 0.5f))) - (right * 0.45f), -0.1f, 255, 255, 255, range, 0.9f);
+
+            float wall = depth + 0.45f, tall = _boothTall * 0.53f, wide = _boothTall * 0.92f / GetAspectRatio(false);
+            Quad(OnScreen(_boothX - wide, _boothY + tall, wall), OnScreen(_boothX + wide, _boothY + tall, wall),
+                OnScreen(_boothX + wide, _boothY - tall, wall), OnScreen(_boothX - wide, _boothY - tall, wall), 0, 255, 0);
+        }
+
+        /// <summary>
+        /// Dresses the mannequin in one item, or in nothing for -1, and waits until it shows.
+        /// </summary>
+        internal async Task<bool> WearInBooth(int drawable, int texture)
+        {
+            var part = _booth;
+            if (part == null || !DoesEntityExist(_mannequin)) return false;
+            var ped = _mannequin;
+            var index = int.Parse(part.Substring(1));
+            var component = part[0] == 'c';
+            var limit = GetGameTimer() + 2000;
+            if (drawable < 0) Undress();
+            else if (component)
+            {
+                SetPedPreloadVariationData(ped, index, drawable, texture);
+                while (_booth == part && !HasPedPreloadVariationDataFinished(ped) && GetGameTimer() < limit) await BaseScript.Delay(0);
+                if (_booth != part) return false;
+                SetPedComponentVariation(ped, index, drawable, texture, 0);
+                ReleasePedPreloadVariationData(ped);
+            }
+            else
+            {
+                SetPedPreloadPropData(ped, index, drawable, texture);
+                while (_booth == part && !HasPedPreloadPropDataFinished(ped) && GetGameTimer() < limit) await BaseScript.Delay(0);
+                if (_booth != part) return false;
+                SetPedPropIndex(ped, index, drawable, texture, true);
+                ReleasePedPreloadPropData(ped);
+            }
             await BaseScript.Delay(0);
-            while (_texturing != null && !HaveAllStreamingRequestsCompleted(Game.PlayerPed.Handle) && GetGameTimer() < limit) await BaseScript.Delay(0);
+            while (_booth == part && !HaveAllStreamingRequestsCompleted(ped) && GetGameTimer() < limit) await BaseScript.Delay(0);
             for (var i = 0; i < 3; i++) await BaseScript.Delay(0);
-            return _texturing == part;
+            return _booth == part;
         }
 
-        internal void EndTextures()
+        internal void EndBooth()
         {
-            if (_texturing == null) return;
-            WearTexture(_textureWas);
-            _texturing = null;
+            _booth = null;
+            if (DoesEntityExist(_mannequin)) SetEntityVisible(_mannequin, false, false);
+        }
+
+        private void RemoveMannequin()
+        {
+            EndBooth();
+            if (DoesEntityExist(_mannequin)) DeletePed(ref _mannequin);
+            _mannequin = 0;
         }
         #endregion
 
@@ -741,7 +894,7 @@ namespace vMenuClient.menus
 
         internal void SetView(string name, bool keepZoom = false)
         {
-            EndTextures();
+            EndBooth();
             if (!Shots.TryGetValue(name ?? "", out var shot)) return;
             _shot = shot;
             if (!keepZoom) _zoom = 1f;
@@ -752,7 +905,7 @@ namespace vMenuClient.menus
 
         internal void MoveView(float turn, float zoom, float lift, float shift, float middle)
         {
-            EndTextures();
+            EndBooth();
             _turn += turn;
             _zoom = MathUtil.Clamp(_zoom * zoom, 0.3f, 2.2f);
             _lift = MathUtil.Clamp(_lift + (lift * _shot.Size), -1.1f, 1.1f);
@@ -822,32 +975,23 @@ namespace vMenuClient.menus
                 _nowTurn += (_turn - _nowTurn) * ease;
                 _nowMiddle += (_middle - _nowMiddle) * ease;
                 _nowShift += (_shift - _nowShift) * ease;
-                float height = _nowHeight, size = _nowSize, turn = _nowTurn, middle = _nowMiddle, shift = _nowShift;
-                if (_texturing != null)
-                {
-                    var close = TextureShots[_texturing];
-                    height = close.Height;
-                    size = close.Size;
-                    turn = close.Turn;
-                    middle = 0.5f;
-                    shift = 0f;
-                }
-                SetEntityHeading(ped, _side + turn);
+                SetEntityHeading(ped, _side + _nowTurn);
 
                 var at = GetEntityCoords(ped, true);
                 var towards = Ahead(_side);
                 var right = Ahead(_side + 90f);
-                var half = size / 2f;
+                var half = _nowSize / 2f;
                 var distance = half / (float)Math.Tan(FOV * Math.PI / 360f);
-                var aside = ((middle - 0.5f) * 2f * half * GetAspectRatio(false)) + shift;
+                var aside = ((_nowMiddle - 0.5f) * 2f * half * GetAspectRatio(false)) + _nowShift;
                 var from = at + (towards * (distance + 0.12f)) - (right * aside);
-                from.Z = at.Z + height;
+                from.Z = at.Z + _nowHeight;
                 SetCamCoord(_camera, from.X, from.Y, from.Z);
                 SetCamRot(_camera, 0f, 0f, _side + 180f, 2);
 
                 Light(at + (towards * 1.7f) + (right * 0.9f), 0.9f, 255, 255, 255, 4f, 0.7f);
                 Light(at + (towards * 1.4f) - (right * 1.2f), 0.5f, 255, 255, 255, 3.4f, 0.35f);
-                if (_backdrop || _texturing != null) Backdrop(at - (towards * 0.9f), right);
+                if (_backdrop) Backdrop(at - (towards * 0.9f), right);
+                DrawBooth();
 
                 if (GetGameTimer() > nextLook)
                 {
@@ -868,11 +1012,16 @@ namespace vMenuClient.menus
         {
             Vector3 a = at - (right * 4f), b = at + (right * 4f), c = b, d = a;
             a.Z -= 3f; b.Z -= 3f; c.Z += 4f; d.Z += 4f;
+            Quad(a, b, c, d, 54, 62, 74);
+        }
+
+        private static void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int red, int green, int blue)
+        {
             void Triangle(Vector3 x, Vector3 y, Vector3 z)
             {
                 // A polygon is only seen from one side, so it is drawn both ways round.
-                DrawPoly(x.X, x.Y, x.Z, y.X, y.Y, y.Z, z.X, z.Y, z.Z, 54, 62, 74, 255);
-                DrawPoly(z.X, z.Y, z.Z, y.X, y.Y, y.Z, x.X, x.Y, x.Z, 54, 62, 74, 255);
+                DrawPoly(x.X, x.Y, x.Z, y.X, y.Y, y.Z, z.X, z.Y, z.Z, red, green, blue, 255);
+                DrawPoly(z.X, z.Y, z.Z, y.X, y.Y, y.Z, x.X, x.Y, x.Z, red, green, blue, 255);
             }
             Triangle(a, b, c);
             Triangle(a, c, d);
@@ -912,11 +1061,12 @@ namespace vMenuClient.menus
                 Editor.MoveView(Number(data, "turn"), zoom > 0f ? zoom : 1f, Number(data, "lift"), Number(data, "shift"), Number(data, "middle"));
                 return new { ok = true };
             });
-            ListenAsync("editorTextures", data => Editor.BeginTextures(Text(data, "id"), (int)Number(data, "value")));
-            ListenAsync("editorTexture", data => Editor.ShowTexture((int)Number(data, "value")));
-            Listen("editorTexturesEnd", data =>
+            Listen("editorCollections", data => new { ok = true, runs = Editor.Collections(Text(data, "id")) });
+            ListenAsync("editorBooth", data => Editor.OpenBooth(Text(data, "id"), Number(data, "x"), Number(data, "y"), Number(data, "tall"), data.TryGetValue("near", out var near) && near is true));
+            ListenAsync("editorBoothItem", data => Editor.WearInBooth((int)Number(data, "value"), (int)Number(data, "texture")));
+            Listen("editorBoothEnd", data =>
             {
-                Editor.EndTextures();
+                Editor.EndBooth();
                 return new { ok = true };
             });
             Listen("editorSave", data =>
