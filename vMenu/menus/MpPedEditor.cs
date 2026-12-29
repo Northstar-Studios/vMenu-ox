@@ -271,6 +271,7 @@ namespace vMenuClient.menus
 
         private void CloseEditor()
         {
+            EndTextures();
             EditorOpen = false;
             Post(new { action = "editorClose" });
             SetNuiFocus(false, false);
@@ -306,6 +307,7 @@ namespace vMenuClient.menus
         internal string SaveFromEditor(string name, string category, bool main)
         {
             if (!EditorOpen || _editorBusy) return "Wait a moment and try again.";
+            EndTextures();
             name = (name ?? "").Trim();
             if (name.Length < 1 || name.Length > 30) return "Use a name of 1 to 30 characters.";
             var saveName = "mp_ped_" + name;
@@ -555,6 +557,7 @@ namespace vMenuClient.menus
         internal void Change(string kind, int id, float value, int texture)
         {
             if (!EditorOpen || _editorBusy) return;
+            EndTextures();
             var ped = Game.PlayerPed.Handle;
             var whole = (int)value;
             var look = currentCharacter.PedAppearance;
@@ -645,6 +648,60 @@ namespace vMenuClient.menus
         }
         #endregion
 
+        #region Pictures of textures
+        // While these are taken the page shows a still, so the ped and the camera can jump about.
+        private static readonly Dictionary<string, Shot> TextureShots = new()
+        {
+            ["c1"] = new(0.66f, 0.46f), ["c3"] = new(0.1f, 1.1f), ["c4"] = new(-0.45f, 1.1f), ["c5"] = new(0.22f, 0.9f, 180f),
+            ["c6"] = new(-0.86f, 0.46f, -25f), ["c7"] = new(0.4f, 0.5f), ["c8"] = new(0.22f, 0.85f), ["c9"] = new(0.22f, 0.85f),
+            ["c10"] = new(0.22f, 0.85f), ["c11"] = new(0.22f, 0.85f), ["p0"] = new(0.72f, 0.42f, -20f), ["p1"] = new(0.68f, 0.32f, -15f),
+            ["p2"] = new(0.68f, 0.32f, 75f), ["p6"] = new(-0.04f, 0.42f, -75f), ["p7"] = new(-0.04f, 0.42f, 75f),
+        };
+        private string _texturing;
+        private int _textureOf, _textureWas;
+
+        private void WearTexture(int texture)
+        {
+            var ped = Game.PlayerPed.Handle;
+            var index = int.Parse(_texturing.Substring(1));
+            if (_texturing[0] == 'c') SetPedComponentVariation(ped, index, _textureOf, texture, 0);
+            else SetPedPropIndex(ped, index, _textureOf, texture, true);
+        }
+
+        internal async Task<bool> BeginTextures(string part, int drawable)
+        {
+            if (!EditorOpen || _editorBusy || !TextureShots.ContainsKey(part ?? "")) return false;
+            EndTextures();
+            var ped = Game.PlayerPed.Handle;
+            var index = int.Parse(part.Substring(1));
+            if ((part[0] == 'c' ? GetPedDrawableVariation(ped, index) : GetPedPropIndex(ped, index)) != drawable) return false;
+            _textureOf = drawable;
+            _textureWas = Math.Max(0, part[0] == 'c' ? GetPedTextureVariation(ped, index) : GetPedPropTextureIndex(ped, index));
+            _texturing = part;
+            await BaseScript.Delay(120);
+            return _texturing == part;
+        }
+
+        internal async Task<bool> ShowTexture(int texture)
+        {
+            var part = _texturing;
+            if (part == null || texture < 0) return false;
+            WearTexture(texture);
+            var limit = GetGameTimer() + 700;
+            await BaseScript.Delay(0);
+            while (_texturing != null && !HaveAllStreamingRequestsCompleted(Game.PlayerPed.Handle) && GetGameTimer() < limit) await BaseScript.Delay(0);
+            for (var i = 0; i < 3; i++) await BaseScript.Delay(0);
+            return _texturing == part;
+        }
+
+        internal void EndTextures()
+        {
+            if (_texturing == null) return;
+            WearTexture(_textureWas);
+            _texturing = null;
+        }
+        #endregion
+
         #region Camera
         private readonly struct Shot
         {
@@ -684,6 +741,7 @@ namespace vMenuClient.menus
 
         internal void SetView(string name, bool keepZoom = false)
         {
+            EndTextures();
             if (!Shots.TryGetValue(name ?? "", out var shot)) return;
             _shot = shot;
             if (!keepZoom) _zoom = 1f;
@@ -694,6 +752,7 @@ namespace vMenuClient.menus
 
         internal void MoveView(float turn, float zoom, float lift, float shift, float middle)
         {
+            EndTextures();
             _turn += turn;
             _zoom = MathUtil.Clamp(_zoom * zoom, 0.3f, 2.2f);
             _lift = MathUtil.Clamp(_lift + (lift * _shot.Size), -1.1f, 1.1f);
@@ -763,22 +822,32 @@ namespace vMenuClient.menus
                 _nowTurn += (_turn - _nowTurn) * ease;
                 _nowMiddle += (_middle - _nowMiddle) * ease;
                 _nowShift += (_shift - _nowShift) * ease;
-                SetEntityHeading(ped, _side + _nowTurn);
+                float height = _nowHeight, size = _nowSize, turn = _nowTurn, middle = _nowMiddle, shift = _nowShift;
+                if (_texturing != null)
+                {
+                    var close = TextureShots[_texturing];
+                    height = close.Height;
+                    size = close.Size;
+                    turn = close.Turn;
+                    middle = 0.5f;
+                    shift = 0f;
+                }
+                SetEntityHeading(ped, _side + turn);
 
                 var at = GetEntityCoords(ped, true);
                 var towards = Ahead(_side);
                 var right = Ahead(_side + 90f);
-                var half = _nowSize / 2f;
+                var half = size / 2f;
                 var distance = half / (float)Math.Tan(FOV * Math.PI / 360f);
-                var aside = ((_nowMiddle - 0.5f) * 2f * half * GetAspectRatio(false)) + _nowShift;
+                var aside = ((middle - 0.5f) * 2f * half * GetAspectRatio(false)) + shift;
                 var from = at + (towards * (distance + 0.12f)) - (right * aside);
-                from.Z = at.Z + _nowHeight;
+                from.Z = at.Z + height;
                 SetCamCoord(_camera, from.X, from.Y, from.Z);
                 SetCamRot(_camera, 0f, 0f, _side + 180f, 2);
 
                 Light(at + (towards * 1.7f) + (right * 0.9f), 0.9f, 255, 255, 255, 4f, 0.7f);
                 Light(at + (towards * 1.4f) - (right * 1.2f), 0.5f, 255, 255, 255, 3.4f, 0.35f);
-                if (_backdrop) Backdrop(at - (towards * 0.9f), right);
+                if (_backdrop || _texturing != null) Backdrop(at - (towards * 0.9f), right);
 
                 if (GetGameTimer() > nextLook)
                 {
@@ -843,6 +912,13 @@ namespace vMenuClient.menus
                 Editor.MoveView(Number(data, "turn"), zoom > 0f ? zoom : 1f, Number(data, "lift"), Number(data, "shift"), Number(data, "middle"));
                 return new { ok = true };
             });
+            ListenAsync("editorTextures", data => Editor.BeginTextures(Text(data, "id"), (int)Number(data, "value")));
+            ListenAsync("editorTexture", data => Editor.ShowTexture((int)Number(data, "value")));
+            Listen("editorTexturesEnd", data =>
+            {
+                Editor.EndTextures();
+                return new { ok = true };
+            });
             Listen("editorSave", data =>
             {
                 var error = Editor.SaveFromEditor(Text(data, "name"), Text(data, "category"), data.TryGetValue("main", out var main) && main is true);
@@ -877,6 +953,23 @@ namespace vMenuClient.menus
                 object result = new { ok = false };
                 if (Editor != null && MpPedCustomization.EditorOpen) result = answer(data);
                 cb(JsonConvert.SerializeObject(result));
+            }));
+        }
+
+        private void ListenAsync(string name, Func<IDictionary<string, object>, Task<bool>> answer)
+        {
+            RegisterNuiCallbackType(name);
+            EventHandlers.Add($"__cfx_nui:{name}", new Action<IDictionary<string, object>, CallbackDelegate>(async (data, cb) =>
+            {
+                var ok = false;
+                try
+                {
+                    ok = Editor != null && MpPedCustomization.EditorOpen && await answer(data);
+                }
+                finally
+                {
+                    cb(JsonConvert.SerializeObject(new { ok }));
+                }
             }));
         }
 

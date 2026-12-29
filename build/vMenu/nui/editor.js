@@ -153,6 +153,11 @@
   const sound = (name) => play(name, volume);
 
   async function send(name, body) {
+    if (!name.startsWith('editorTexture')) {
+      // Whatever the player does comes before the pictures of textures.
+      stopPictures();
+      planPictures();
+    }
     const reply = await post(name, body);
     const answer = await reply.json();
     return typeof answer === 'string' ? JSON.parse(answer) : answer;
@@ -171,6 +176,73 @@
     } catch (error) {
       console.warn('The game did not answer', error);
     }
+  }
+
+  // Pictures of textures. The game puts each texture on the ped and the page photographs it, close up.
+  // Meanwhile a still of the game covers the view, so that the ped is not seen changing.
+
+  const textures = new Map(); // item of clothing -> pictures by texture
+  let pictureTimer = null;
+  let picturing = null;
+  let canPicture = true;
+  const frame = () => new Promise(requestAnimationFrame);
+  const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+  function stopPictures() {
+    clearTimeout(pictureTimer);
+    if (picturing) picturing.stop = true;
+  }
+
+  function planPictures() {
+    clearTimeout(pictureTimer);
+    if (canPicture) pictureTimer = setTimeout(takePictures, 700);
+  }
+
+  async function takePictures() {
+    if (!data || !category || category.kind !== 'part' || root.dataset.leaving !== undefined) return;
+    if (picturing || ui.stage.dataset.held !== undefined) {
+      planPictures();
+      return;
+    }
+    const { id } = category;
+    const { value, textures: count } = values.parts[id];
+    const key = keyOf(id, value);
+    const taken = textures.get(key) || [];
+    const missing = Array.from({ length: count }, (_, i) => i).filter((i) => !taken[i]);
+    if (value < 0 || count < 2 || !missing.length) return;
+
+    const still = window.GameView.take(innerWidth, innerHeight);
+    if (window.GameView.isEmpty(still)) {
+      canPicture = false;
+      drawRight();
+      refresh();
+      return;
+    }
+    const run = { stop: false };
+    picturing = run;
+    textures.set(key, taken);
+    still.className = 'ed-still';
+    root.prepend(still);
+    try {
+      // The still has to be on screen before the ped changes.
+      await frame();
+      await frame();
+      await pause(50);
+      if (!run.stop && (await send('editorTextures', { id, value })).ok) {
+        for (const i of missing) {
+          if (run.stop || !(await send('editorTexture', { value: i })).ok || run.stop) break;
+          await frame();
+          taken[i] = window.GameView.take(132, 99).toDataURL('image/webp', 0.85);
+          if (data && category?.id === id && values.parts[id].value === value) showTexture(i, taken[i]);
+        }
+      }
+    } catch (error) {
+      console.warn('The textures could not be photographed', error);
+    }
+    send('editorTexturesEnd', {}).catch(() => {});
+    await pause(130);
+    still.remove();
+    picturing = null;
   }
 
   // Dragging sends the newest value once per frame, not every step.
@@ -203,7 +275,9 @@
 
   /** The middle of the gap between the two panels, where the character stands. */
   function middle() {
-    return (ui.left.getBoundingClientRect().right + ui.right.getBoundingClientRect().left) / 2 / innerWidth;
+    const at = (ui.left.getBoundingClientRect().right + ui.right.getBoundingClientRect().left) / 2 / innerWidth;
+    ui.ped.style.left = `${at * 100}%`;
+    return at;
   }
   const lookAt = (name, reset) => send('editorView', { name, middle: middle(), ...(reset && { reset }) }).catch(() => {});
 
@@ -483,19 +557,35 @@
     ui.options.replaceChildren(...parts);
   }
 
+  function showTexture(i, picture) {
+    const node = ui.live.textures?.lastChild.childNodes[i];
+    if (!node || node.querySelector('img')) return;
+    const image = el('img');
+    image.alt = '';
+    image.src = picture;
+    node.prepend(image);
+    flag(node, 'waiting', false);
+  }
+
   function drawTextures(now) {
-    const { textures, texture } = now;
+    const { textures: count, texture } = now;
     const holder = ui.live.textures.lastChild;
-    const key = `${category.id} ${now.value} ${textures}`;
+    const key = `${category.id} ${now.value} ${count}`;
     if (holder.dataset.key !== key) {
       holder.dataset.key = key;
-      holder.replaceChildren(...Array.from({ length: textures }, (_, i) => button('', String(i + 1), () => {
-        sound('change');
-        pick(category, now.value, i);
-        holder.childNodes.forEach((n, at) => flag(n, 'on', at === i));
-      })));
+      holder.replaceChildren(...Array.from({ length: count }, (_, i) => {
+        const node = button('', el('b', '', String(i + 1)), () => {
+          sound('change');
+          pick(category, now.value, i);
+          holder.childNodes.forEach((n, at) => flag(n, 'on', at === i));
+        });
+        node.setAttribute('aria-label', `Texture ${i + 1}`);
+        flag(node, 'waiting', canPicture);
+        return node;
+      }));
+      (textures.get(keyOf(category.id, now.value)) || []).forEach((picture, i) => showTexture(i, picture));
     }
-    ui.live.textures.hidden = textures < 2;
+    ui.live.textures.hidden = count < 2;
     holder.childNodes.forEach((n, i) => flag(n, 'on', i === texture));
   }
 
@@ -656,13 +746,8 @@
 
   // The page itself
 
-  /** A key with what it does. Mouse buttons are pictures; a hint with an action can be clicked too. */
-  function hint(keys, text, action) {
-    const parts = [...keys.map((k) => (window.EDITOR_ICONS[k] ? icon(k) : el('kbd', '', k))), el('span', '', text)];
-    if (!action) return el('span', 'ed-hint', ...parts);
-    const node = button('ed-hint', '', action);
-    node.append(...parts);
-    return node;
+  function hint(keys, text) {
+    return el('span', 'hint', ...keys.map((k) => el('kbd', '', window.EDITOR_ICONS[k] ? icon(k) : k)), el('span', '', text));
   }
 
   function build() {
@@ -710,18 +795,20 @@
     ui.choice = el('p', 'ed-choice');
     ui.options = el('div', 'ed-options');
     const who = el('div', 'ed-who', icon('person'), el('b', '', (data.another ? data.owner : data.citizen) || 'No character'));
-    ui.right = el('aside', 'ed-right', el('div', 'ed-title', ui.title, ui.choice), ui.options,
-      el('div', 'ed-menu',
-        el('div', 'ed-ped', el('span', '', data.saved ? 'Editing' : 'New ped'), el('b', '', data.saved ? data.name : data.male ? 'Male' : 'Female')),
-        button('', 'Save character', askSave)));
+    ui.right = el('aside', 'ed-right', el('div', 'ed-title', ui.title, ui.choice), ui.options);
+    const save = button('ed-main', el('kbd', '', 'Tab'), askSave);
+    save.append('Save character');
+    const exit = button('', el('kbd', '', 'Esc'), askLeave);
+    exit.append('Exit');
+    const menu = el('nav', 'ed-menu', save, exit);
+    ui.ped = el('div', 'ed-ped', el('b', '', data.saved ? data.name : 'New ped'), el('span', '', data.saved ? 'Editing' : data.male ? 'Male' : 'Female'));
 
     ui.window = el('div', 'ed-windows');
     ui.window.hidden = true;
     ui.curtain = el('div', 'ed-curtain', el('p', '', `Taking a photo of ${data.citizen}`));
     const hints = el('footer', 'ed-hints',
-      el('div', '', hint(['mouseRight'], 'Move camera'), hint(['mouseLeft'], 'Rotate'), hint(['mouseWheel'], 'Zoom'), hint(['F'], 'Reset')),
-      el('div', '', hint(['←', '→'], 'Try on'), hint(['Esc'], 'Exit', askLeave), hint(['Tab'], 'Save', askSave)));
-    root.replaceChildren(ui.stage, tabs, who, ui.left, ui.right, hints, ui.window, ui.curtain);
+      hint(['←', '→'], 'Try on'), hint(['mouseLeft'], 'Rotate'), hint(['mouseRight'], 'Move camera'), hint(['mouseWheel'], 'Zoom'), hint(['F'], 'Reset view'));
+    root.replaceChildren(ui.stage, tabs, who, ui.left, ui.right, ui.ped, menu, hints, ui.window, ui.curtain);
 
     ui.stage.addEventListener('pointerdown', (e) => {
       document.activeElement?.blur();
@@ -783,6 +870,8 @@
     data = { ...message, ...message.catalogue };
     values = message.values;
     volume = message.volume;
+    textures.clear();
+    canPicture = true;
     changed = false;
     tab = category = null;
     onlyFavourites = false;
@@ -796,6 +885,7 @@
 
   function close() {
     if (!data) return;
+    stopPictures();
     flag(root, 'leaving', true);
     closing = setTimeout(() => {
       root.hidden = true;

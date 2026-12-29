@@ -66,5 +66,14 @@ window.GameView = (() => {
     return picture;
   }
 
-  return { take, cutOut };
+  /** Whether nothing came through, so that no black pictures are shown as clothes. */
+  function isEmpty(picture) {
+    const small = document.createElement('canvas');
+    small.width = small.height = 8;
+    const context = small.getContext('2d');
+    context.drawImage(picture, 0, 0, 8, 8);
+    return context.getImageData(0, 0, 8, 8).data.every((v, i) => i % 4 === 3 || v < 3);
+  }
+
+  return { take, cutOut, isEmpty };
 })();

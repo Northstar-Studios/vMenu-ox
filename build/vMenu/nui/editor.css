@@ -91,7 +91,7 @@
 .ed-empty { grid-column: 1 / -1; padding: 1.6rem; background: var(--dark); font-size: 1.55rem; line-height: 2.06rem; }
 
 /* Right */
-.ed-right { position: absolute; right: 4.6rem; top: 11.4rem; bottom: 14.6rem; width: 38rem; display: flex; flex-direction: column; gap: 0.5rem; animation: ed-right 620ms var(--ease); }
+.ed-right { position: absolute; right: 4.6rem; top: 11.4rem; bottom: 16.4rem; width: 38rem; display: flex; flex-direction: column; gap: 0.5rem; animation: ed-right 620ms var(--ease); }
 @keyframes ed-right { from { opacity: 0; transform: translateX(4rem); } }
 .ed-who { position: absolute; right: 4.6rem; top: 3.6rem; display: flex; align-items: center; gap: 1rem; height: 4.4rem; max-width: 38rem; padding: 0 1.6rem; background: var(--accent); animation: ed-top 520ms var(--ease); }
 .ed-who b { overflow: hidden; font-size: 2rem; white-space: nowrap; text-overflow: ellipsis; }
@@ -105,10 +105,17 @@
 .ed-section h3 { height: 3.2rem; padding: 0 1.4rem; background: var(--bar); color: var(--white); font-size: 1.6rem; line-height: 3.4rem; letter-spacing: 0.06rem; }
 .ed-section > :not(h3) { background: var(--dark); }
 
-.ed-textures { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.4rem; padding: 0.64rem; }
-.ed-textures button { height: 3.4rem; background: rgba(254, 254, 254, 0.12); font-size: 1.55rem; transition: background 160ms, color 160ms; }
-.ed-textures button:hover { background: rgba(254, 254, 254, 0.35); }
-.ed-textures button[data-on] { background: var(--white); color: var(--ink); }
+.ed-textures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; padding: 0.7rem; }
+.ed-textures button { height: 6.6rem; overflow: hidden; background: rgba(254, 254, 254, 0.1); }
+.ed-textures img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 420ms var(--ease); animation: fade 260ms; }
+.ed-textures b { position: absolute; left: 0; bottom: 0; min-width: 2rem; padding: 0 0.5rem; background: var(--bar); font-size: 1.3rem; line-height: 1.9rem; text-align: center; }
+.ed-textures button::after { content: ''; position: absolute; inset: 0; border: 0.2rem solid transparent; transition: border-color 160ms; }
+.ed-textures button:hover::after { border-color: rgba(254, 254, 254, 0.75); }
+.ed-textures button:hover img { transform: scale(1.08); }
+.ed-textures button[data-on]::after { border: 0.3rem solid var(--accent); }
+.ed-textures button[data-on] b { background: var(--accent); }
+.ed-textures button[data-waiting]::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(254, 254, 254, 0.14), transparent 70%); animation: ed-waiting 1.3s linear infinite; }
+@keyframes ed-waiting { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .ed-colours { display: grid; grid-template-columns: repeat(11, 1fr); gap: 0.4rem; padding: 0.8rem; }
 .ed-colours button { height: 2.24rem; transition: transform 200ms var(--ease), box-shadow 140ms; }
 .ed-colours button:hover { z-index: 1; transform: scale(1.18); }
@@ -136,32 +143,30 @@
 .ed-staff input:focus { box-shadow: inset 0 0 0 0.2rem var(--white); }
 .ed-staff button { grid-column: 1 / -1; background: rgba(254, 254, 254, 0.12); }
 
-.ed-menu { flex: none; }
-.ed-ped { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; height: 4.8rem; padding: 0 1.4rem; background: var(--accent); }
-.ed-ped span { flex: none; font-size: 1.6rem; font-weight: 700; font-style: italic; text-transform: uppercase; }
-.ed-ped b { overflow: hidden; font-size: 2.2rem; white-space: nowrap; text-overflow: ellipsis; }
-.ed-menu button { width: 100%; }
-.ed-menu button, .ed-actions button { height: 3.68rem; overflow: hidden; isolation: isolate; background: var(--dark); font-size: 1.63rem; transition: color 180ms, letter-spacing 380ms var(--ease); }
-:is(.ed-menu, .ed-actions) button::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--white); transform: scaleX(0); transform-origin: 100% 50%; transition: transform 400ms var(--ease), background 180ms; }
-:is(.ed-menu, .ed-actions) button:hover { color: var(--ink); letter-spacing: 0.14rem; }
+/* The bottom of the screen is the character selector's: the name under the ped, the buttons right. */
+.ed-ped { position: absolute; left: 60%; bottom: 5.8rem; width: 50rem; margin-left: -25rem; text-align: center; pointer-events: none; text-shadow: 0 0 1.6rem rgba(0, 0, 0, 0.7); animation: ed-rise 700ms var(--ease) 200ms backwards; }
+.ed-ped b { display: block; overflow: hidden; padding: 0 0.6rem; font-size: 5rem; line-height: 5rem; white-space: nowrap; text-overflow: ellipsis; }
+.ed-ped span { display: block; color: var(--accent); font-size: 2.2rem; font-weight: 700; font-style: italic; line-height: 2.8rem; text-transform: uppercase; }
+.ed-menu { position: absolute; right: 4.6rem; bottom: 5.8rem; width: 38rem; animation: ed-rise 700ms var(--ease) 200ms backwards; }
+@keyframes ed-rise { from { opacity: 0; transform: translateY(1.4rem); } }
+.ed-menu button { display: flex; align-items: center; justify-content: center; gap: 1.2rem; width: 100%; }
+:is(.ed-menu, .ed-actions) button { height: 4.5rem; overflow: hidden; isolation: isolate; background: rgba(12, 12, 12, 0.86); font-size: 2rem; letter-spacing: 0.1rem; transition: color 200ms, letter-spacing 420ms var(--ease); }
+:is(.ed-menu, .ed-actions) button::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--white); transform: scaleX(0); transform-origin: 100% 50%; transition: transform 440ms var(--ease), background 200ms; }
+#editor :is(.ed-menu, .ed-actions) button:hover { color: var(--ink); letter-spacing: 0.18rem; }
 :is(.ed-menu, .ed-actions) button:hover::before, #editor .ed-main::before { transform: none; transform-origin: 0 50%; }
-.ed-menu button { height: 5.2rem; font-size: 2.1rem; }
+#editor .ed-menu :is(.ed-main, button:hover) kbd { background: var(--ink); color: var(--white); }
 #editor .ed-main { color: var(--ink); }
-#editor .ed-main:hover { color: var(--white); }
+#editor :is(.ed-menu, .ed-actions) .ed-main:hover { color: var(--white); }
 #editor .ed-main:hover::before { background: var(--accent); }
 #editor .ed-main:disabled { opacity: 0.5; pointer-events: none; }
-#editor .ed-danger:hover { color: var(--white); }
+#editor .ed-actions .ed-danger:hover { color: var(--white); }
 #editor .ed-danger::before { background: #b3262b; }
 
-.ed-hints { position: absolute; right: 4.6rem; bottom: 3.6rem; padding: 0.4rem 1.4rem; background: var(--dark); animation: ed-hints 620ms var(--ease); }
-@keyframes ed-hints { from { opacity: 0; transform: translateY(2.4rem); } }
-.ed-hints > div { display: flex; justify-content: space-between; height: 4.4rem; }
-.ed-hints > div + div { border-top: 1px solid rgba(254, 254, 254, 0.14); }
-#editor .ed-hint { display: flex; align-items: center; gap: 0.7rem; font-size: 1.6rem; font-weight: 700; font-style: italic; letter-spacing: 0.04rem; text-transform: uppercase; white-space: nowrap; }
-.ed-hint + .ed-hint::before { content: ''; width: 1px; height: 1.5rem; margin: 0 1.1rem 0 1.5rem; background: rgba(254, 254, 254, 0.3); transform: skewX(-18deg); }
-.ed-hint > svg { width: 2.4rem; height: 2.4rem; }
-#editor kbd { min-width: 2.3rem; height: 2.3rem; font-size: 1.45rem; font-weight: 700; font-style: normal; box-shadow: none; }
-button.ed-hint:hover span { text-decoration: underline; text-underline-offset: 0.4rem; }
+.ed-hints { position: absolute; left: 4.6rem; bottom: 5.8rem; display: flex; gap: 2.2rem; animation: fade 700ms 300ms backwards; }
+.ed-hints .hint { animation: none; }
+#editor kbd svg { width: 1.8rem; height: 1.8rem; }
+
+.ed-still { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 /* Windows */
 .ed-windows { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.66); animation: fade 160ms; }
@@ -190,7 +195,7 @@ button.ed-hint:hover span { text-decoration: underline; text-underline-offset: 0
 .ed-error { min-height: 2.08rem; }
 #editor .ed-error { color: #ff8f92; }
 .ed-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin-top: 1.12rem; }
-.ed-actions button { height: 4rem; background: rgba(254, 254, 254, 0.1); }
+.ed-actions button { background: rgba(254, 254, 254, 0.1); }
 
 .ed-curtain { position: absolute; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; pointer-events: none; transition: opacity 180ms; }
 .ed-curtain[data-on] { opacity: 1; pointer-events: auto; }
