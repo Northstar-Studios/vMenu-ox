@@ -52,7 +52,7 @@ RegisterNUICallback('clothingWanted', function(data, cb)
     SetTimeout(10000, function()
         if not asking[id] then return end
         asking[id] = nil
-        cb({ pictures = {} })
+        cb({ pictures = {}, late = true })
     end)
 end)
 

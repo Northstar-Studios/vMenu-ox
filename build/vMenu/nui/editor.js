@@ -166,6 +166,7 @@
       if (reply.ok && mine === asked && data) {
         values = reply.values;
         refresh();
+        planPictures(0); // the textures of what is worn now
       }
     } catch (error) {
       console.warn('The game did not answer', error);
@@ -221,19 +222,19 @@
     if (known) loadTimer = setTimeout(loadPictures, wait);
   }
 
-  /** What still needs a picture: the tiles in view, then the textures of the item that is worn. */
+  /** What still needs a picture: the textures of the item that is worn, then the tiles in view. */
   function wanted() {
     const id = category.kind === 'hair' ? 'c2' : category.id;
     const list = [];
+    if (category.kind === 'part') {
+      const { value, textures } = values.parts[id];
+      if (value >= 0 && textures > 1) for (let i = 0; i < textures; i += 1) list.push({ id, value, texture: i });
+    }
     const view = ui.grid.getBoundingClientRect();
     tiles.forEach((node) => {
       const { top, bottom } = node.getBoundingClientRect();
       if (node.item.key && bottom > view.top && top < view.bottom) list.push({ id, value: node.item.value, texture: 0 });
     });
-    if (category.kind === 'part') {
-      const { value, textures } = values.parts[id];
-      if (value >= 0 && textures > 1) for (let i = 0; i < textures; i += 1) list.push({ id, value, texture: i });
-    }
     return list.filter((want) => !shots.has(shotKey(want)));
   }
 
@@ -260,8 +261,13 @@
         const names = batch.map(fileOf);
         const found = await Promise.all(names.map((name) => name && onDisk('readonly', (store) => store.get(name))));
         const absent = names.filter((name, i) => name && !found[i]);
-        const { pictures } = absent.length ? await send('clothingWanted', { names: absent }) : { pictures: {} };
+        const { pictures, late } = absent.length ? await send('clothingWanted', { names: absent }) : { pictures: {} };
         if (!data || data.male !== male) break;
+        if (late) {
+          // No answer is not the same as no picture.
+          planPictures(1000);
+          break;
+        }
         batch.forEach((want, i) => {
           const sent = pictures?.[names[i]];
           if (sent) onDisk('readwrite', (store) => store.put(sent, names[i]));
