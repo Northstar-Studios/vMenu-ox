@@ -956,26 +956,90 @@
   progress.hidden = true;
   document.body.append(progress);
 
-  let without = null; // the mannequin with nothing on
+  const PICTURE = [384, 268];
+  const SHOT = [576, 402]; // before it is cut out and fitted
+  let bare = null; // the mannequins with nothing on, before each wall
   let began = 0;
+  let sheet = null;
+  let cutting = Promise.resolve();
 
-  function photographClothes({ key, done, total }) {
-    progress.hidden = !key;
-    if (!key) {
-      without = null;
+  /** Waits until the wall in the game has this colour, so that the picture is never one of the moment before. */
+  async function seeWall(wall) {
+    const until = Date.now() + 4000;
+    while (Date.now() < until) {
+      await new Promise(requestAnimationFrame);
+      const colour = window.GameView.colourAt(0.004, 0.5);
+      const more = colour[2] - colour[0];
+      if (wall === 1 ? more > 50 : more < -50) return colour;
+    }
+    return null;
+  }
+
+  /**
+   * Every item twice, before a blue and a red wall. Where the head is in
+   * the picture it has another skin before the red one, so that it can be told from masks and hats. The game carries on while the pictures are cut out.
+   */
+  async function photographClothes({ step, cells, keys, swapped, done, total, test }) {
+    progress.hidden = step === 'end';
+    if (step === 'end') {
+      bare = null;
       began = 0;
+      sheet?.remove();
+      sheet = null;
+      return;
+    }
+    if (step === 'look') {
+      progress.firstChild.textContent = 'Test pictures. Nothing was saved.';
+      progress.lastChild.textContent = 'Press Backspace to close.';
       return;
     }
     began ||= Date.now();
     const minutes = Math.ceil(((Date.now() - began) / Math.max(1, done)) * (total - done) / 60000);
     progress.firstChild.textContent = `Clothing pictures ${done} of ${total}`;
-    progress.lastChild.textContent = `${done > 20 ? `About ${minutes} minute${minutes === 1 ? '' : 's'} left. ` : ''}Hold Backspace to stop. You can carry on later.`;
-    progress.style.setProperty('--part', done / total);
-    requestAnimationFrame(() => {
-      const picture = window.GameView.take(264, 184);
-      if (key === 'nothing') without = picture;
-      const image = key === 'nothing' || !without ? null : window.GameView.difference(picture, without)?.toDataURL('image/webp', 0.78);
-      post('clothingPicture', { key, image: image || false });
+    progress.lastChild.textContent = `${done > 60 ? `About ${minutes} minute${minutes === 1 ? '' : 's'} left. ` : ''}Hold Backspace to stop. You can carry on later.`;
+    progress.style.setProperty('--part', done / Math.max(1, total));
+
+    const walls = [await seeWall(1)];
+    const first = walls[0] && window.GameView.takeParts(cells, ...SHOT);
+    if (first) await post('clothingWall', { wall: 2 });
+    walls.push(first && await seeWall(2));
+    if (!walls[1]) {
+      post('clothingShot', { ok: false });
+      return;
+    }
+    const second = window.GameView.takeParts(cells, ...SHOT);
+    const shots = first.map((picture, i) => [picture, second[i]]);
+    if (step === 'bare') {
+      bare = shots;
+      post('clothingShot', { ok: true, levels: shots.map((shot) => window.GameView.brightness(shot, walls)) });
+      return;
+    }
+    post('clothingShot', { ok: true });
+    const without = bare;
+    cutting = cutting.then(async () => {
+      const items = [];
+      for (let i = 0; i < keys.length; i += 1) {
+        await new Promise((next) => { setTimeout(next); });
+        items.push({ key: keys[i], image: window.GameView.cutOut(shots[i], without[i], walls, swapped, ...PICTURE)?.toDataURL('image/webp', 0.86) || false });
+      }
+      if (test) {
+        if (!sheet) {
+          sheet = el('div', 'ed-sheet');
+          document.body.prepend(sheet);
+        }
+        items.forEach(({ key, image }) => {
+          const picture = el(image ? 'img' : 'p');
+          if (image) {
+            picture.src = image;
+            picture.alt = '';
+          }
+          sheet.append(el('figure', '', picture, el('figcaption', '', image ? key : `${key} is empty`)));
+        });
+      }
+      await post('clothingPictures', { items });
+    }).catch((error) => {
+      console.warn('The pictures could not be cut out', error);
+      return post('clothingPictures', { items: keys.map((key) => ({ key, image: false })) });
     });
   }
 

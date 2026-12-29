@@ -31,6 +31,9 @@ namespace vMenuClient
         public static bool IsVehicleLightsEnabled => GetSettingsBool(Setting.vmenu_vehicle_blackout_enabled);
         public static int WeatherChangeTime => MathUtil.Clamp(GetSettingsInt(Setting.vmenu_weather_change_duration), 0, 45);
 
+        // While clothes are photographed it is noon and overcast for this player: soft light that never changes.
+        private bool _studio;
+
         /// <summary>
         /// Constructor.
         /// </summary>
@@ -48,6 +51,8 @@ namespace vMenuClient
             EventHandlers.Add("playerSpawned", new Action(SetAppearanceOnFirstSpawn));
             EventHandlers.Add("vMenu:PrivateMessage", new Action<string, string>(PrivateMessage));
             EventHandlers.Add("vMenu:UpdateTeleportLocations", new Action<string>(UpdateTeleportLocations));
+
+            EventHandlers.Add("vMenu:studio", new Action<bool>(on => _studio = on));
 
             if (GetSettingsBool(Setting.vmenu_enable_weather_sync))
             {
@@ -219,6 +224,12 @@ namespace vMenuClient
         /// <returns></returns>
         private async Task WeatherSync()
         {
+            if (_studio)
+            {
+                SetWeatherTypeNowPersist("OVERCAST");
+                await Delay(200);
+                return;
+            }
             await UpdateWeatherParticles();
             SetArtificialLightsState(IsBlackoutEnabled);
             SetArtificialLightsStateAffectsVehicles(!IsVehicleLightsEnabled);
@@ -241,6 +252,11 @@ namespace vMenuClient
         /// <returns></returns>
         private async Task TimeSync()
         {
+            if (_studio)
+            {
+                NetworkOverrideClockTime(12, 0, 0);
+                return;
+            }
             NetworkOverrideClockTime(GetServerHours, GetServerMinutes, 0);
             if (IsServerTimeFrozen || IsServerTimeSyncedWithMachineTime)
             {

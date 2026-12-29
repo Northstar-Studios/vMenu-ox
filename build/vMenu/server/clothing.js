@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = GetResourcePath(GetCurrentResourceName());
-const PICTURES = path.join(root, 'clothes');
+const PICTURES = path.join(root, 'clothes', 'cutouts');
 const LABELS = path.join(root, 'config', 'clothing.json');
 const STAMP = path.join(PICTURES, 'made-again.txt'); // when a picture was last replaced
 const KEY = /^[mf]_[cp]\d{1,2}_\d{1,4}$/;
@@ -22,7 +22,7 @@ const picturesOnDisk = () => {
 };
 
 fs.mkdirSync(PICTURES, { recursive: true });
-let stamp = '0';
+let stamp = 'cutouts';
 try {
   stamp = fs.readFileSync(STAMP, 'utf8').trim();
 } catch {
@@ -70,29 +70,42 @@ onNet('vMenu:clothing:label', (key, name, tag) => {
   }
 });
 
-onNet('vMenu:clothing:start', (sex, redo) => {
+onNet('vMenu:clothing:start', (what, redo) => {
   const src = global.source;
   if (!isStaff(src)) {
     emitNet('vMenu:clothing:refused', src, 'Only staff can take the clothing pictures.');
     return;
   }
-  const sexes = sex === 'male' ? ['m'] : sex === 'female' ? ['f'] : ['m', 'f'];
+  const test = what === 'test';
+  const sexes = what === 'male' || test ? ['m'] : what === 'female' ? ['f'] : ['m', 'f'];
   // Tens of thousands of names, so not all at once.
-  TriggerLatentClientEvent('vMenu:clothing:begin', src, 2000000, sexes, redo === 'redo' ? [] : picturesOnDisk());
+  TriggerLatentClientEvent('vMenu:clothing:begin', src, 2000000, sexes, redo === 'redo' || test ? [] : picturesOnDisk(), test);
 });
 
-onNet('vMenu:clothing:picture', (key, image) => {
-  const src = global.source;
-  if (!isStaff(src) || typeof key !== 'string' || !PICTURE.test(key) || typeof image !== 'string' || image.length > MAX_PICTURE * 1.4) return;
+/** Writes one picture. Returns whether it was fit to keep. */
+async function keep(key, image) {
+  if (typeof key !== 'string' || !PICTURE.test(key) || typeof image !== 'string' || image.length > MAX_PICTURE * 1.4) return false;
   const match = /^data:image\/webp;base64,([A-Za-z0-9+/]+=*)$/.exec(image);
-  if (!match) return;
+  if (!match) return false;
   const file = Buffer.from(match[1], 'base64');
-  if (file.length > MAX_PICTURE || file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WEBP') return;
+  if (file.length > MAX_PICTURE || file.toString('latin1', 0, 4) !== 'RIFF' || file.toString('latin1', 8, 12) !== 'WEBP') return false;
   const to = path.join(PICTURES, `${key}.webp`);
   if (fs.existsSync(to)) madeAgain();
-  fs.writeFile(to, file, (error) => {
-    if (error) console.error(`[vMenu] the picture ${key} could not be saved: ${error.message}`);
-  });
+  try {
+    await fs.promises.writeFile(to, file);
+    return true;
+  } catch (error) {
+    console.error(`[vMenu] the picture ${key} could not be saved: ${error.message}`);
+    return false;
+  }
+}
+
+onNet('vMenu:clothing:pictures', async (items) => {
+  const src = global.source;
+  if (!isStaff(src) || !Array.isArray(items)) return;
+  const kept = await Promise.all(items.slice(0, 16).map((item) => keep(item?.key, item?.image)));
+  // The client waits for this before it sends many more.
+  emitNet('vMenu:clothing:kept', src, kept.filter(Boolean).length);
 });
 
 onNet('vMenu:clothing:get', async (id, names) => {
