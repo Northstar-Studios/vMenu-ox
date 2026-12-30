@@ -164,7 +164,13 @@ namespace vMenuClient
             MenuController.MenuToggleKey = (Control)(-1); // disables the menu toggle key
             RegisterKeyMapping($"vMenu:{KeyMappingID}:NoClip", "vMenu NoClip Toggle Button", "keyboard", NoClipKey);
             RegisterKeyMapping($"vMenu:{KeyMappingID}:MenuToggle", "vMenu Toggle Button", "keyboard", MenuToggleKey);
-            // On a controller, hold Select. Start is the pause menu.
+            // On a controller, nsrp-input opens this with Options or Menu.
+            // Options or Menu on a controller, from nsrp-input.
+            EventHandlers["vMenu:toggle"] += new Action(() =>
+            {
+                if (!MenuController.EnableMenuToggleKeyOnController || MenuController.DontOpenAnyMenu || MenuController.DisableMenuButtons || !IsScreenFadedIn()) return;
+                MenuController.ControllerToggle?.Invoke();
+            });
             EventHandlers["nsrp-input:wheel"] += new Action<string, bool>((button, down) => MenuNui.WheelInUse = MenuController.IsAnyMenuOpen());
             #endregion
             if (EnableExperimentalFeatures)

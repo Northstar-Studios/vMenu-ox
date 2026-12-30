@@ -483,6 +483,10 @@ namespace MenuAPI
                 {
                     if (Game.CurrentInputMode == InputMode.GamePad)
                     {
+                        // nsrp-input opens the menu with Options or Menu. Without it, holding Select does.
+                        if (GetResourceState("nsrp-input") == "started")
+                            return;
+
                         // LB with the same button is a shortcut of its own, and a page with focus has the controller.
                         if (!EnableMenuToggleKeyOnController || IsNuiFocused() || Game.IsDisabledControlPressed(0, Control.FrontendLb) || Game.IsControlPressed(0, Control.FrontendLb))
                             return;
