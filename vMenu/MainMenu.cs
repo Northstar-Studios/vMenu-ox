@@ -171,6 +171,8 @@ namespace vMenuClient
                 if (!MenuController.EnableMenuToggleKeyOnController || MenuController.DontOpenAnyMenu || MenuController.DisableMenuButtons || !IsScreenFadedIn()) return;
                 MenuController.ControllerToggle?.Invoke();
             });
+            EventHandlers["nsrp-input:device"] += new Action<bool>(pad => MenuNui.PadInUse = pad);
+            TriggerEvent("nsrp-input:askStyle");
             EventHandlers["nsrp-input:wheel"] += new Action<string, bool>((button, down) => MenuNui.WheelInUse = MenuController.IsAnyMenuOpen());
             #endregion
             if (EnableExperimentalFeatures)

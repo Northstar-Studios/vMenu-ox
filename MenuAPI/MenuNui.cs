@@ -113,7 +113,12 @@ namespace MenuAPI
         /// </summary>
         public static bool WheelInUse { get; set; } = false;
 
-        private static bool UsingPad() => WheelInUse || Game.CurrentInputMode == InputMode.GamePad;
+        /// <summary>
+        /// What nsrp-input says the player uses. Without it, the game's own answer counts.
+        /// </summary>
+        public static bool? PadInUse { get; set; } = null;
+
+        private static bool UsingPad() => WheelInUse || (PadInUse ?? Game.CurrentInputMode == InputMode.GamePad);
 
         /// <summary>
         /// The page turns GTA's key code into a name, and has the controller's buttons itself.
