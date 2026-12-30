@@ -2973,30 +2973,24 @@ namespace vMenuClient
 
             var loadout = GetSavedWeaponLoadout(saveName);
 
-            if (!ignoreSettingsAndPerms && saveName == "vmenu_temp_weapons_loadout_before_respawn")
+            if (saveName == "vmenu_temp_weapons_loadout_before_respawn")
             {
-                var name = GetResourceKvpString("vmenu_string_default_loadout") ?? saveName;
-
-                var kvp = GetResourceKvpString(name) ?? GetResourceKvpString("vmenu_temp_weapons_loadout_before_respawn");
-
-                if (MainMenu.WeaponLoadoutsMenu == null || !MainMenu.WeaponLoadoutsMenu.WeaponLoadoutsSetLoadoutOnRespawn || !IsAllowed(Permission.WLEquipOnRespawn))
+                // Weapons are items in ox_inventory, which a respawn or a new ped does not touch, so there is nothing to
+                // put back. Doing it anyway took every weapon that was not in the player's hand. Only the loadout that
+                // the player chose to get on respawn is still added.
+                if (ignoreSettingsAndPerms || MainMenu.WeaponLoadoutsMenu == null || !MainMenu.WeaponLoadoutsMenu.WeaponLoadoutsSetLoadoutOnRespawn || !IsAllowed(Permission.WLEquipOnRespawn))
                 {
-                    kvp = GetResourceKvpString("vmenu_temp_weapons_loadout_before_respawn");
-
-                    if (!MainMenu.MiscSettingsMenu.RestorePlayerWeapons || !IsAllowed(Permission.MSRestoreWeapons))
-                    {
-                        loadout = new List<ValidWeapon>();
-                    }
+                    return;
                 }
 
+                var name = GetResourceKvpString("vmenu_string_default_loadout");
+                var kvp = string.IsNullOrEmpty(name) ? null : GetResourceKvpString(name);
                 if (string.IsNullOrEmpty(kvp))
                 {
-                    loadout = new List<ValidWeapon>();
+                    return;
                 }
-                else
-                {
-                    loadout = JsonConvert.DeserializeObject<List<ValidWeapon>>(kvp);
-                }
+                loadout = JsonConvert.DeserializeObject<List<ValidWeapon>>(kvp);
+                appendWeapons = true;
             }
 
             Log(JsonConvert.SerializeObject(loadout));
