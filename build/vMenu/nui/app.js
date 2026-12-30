@@ -415,6 +415,38 @@
     }
   }
 
+  // The left stick moves the menu while it is being placed.
+  let freePad = null;
+  function movePad(on) {
+    if (freePad) freePad();
+    freePad = null;
+    window.NsrpPad?.focus(on);
+    if (!on) return;
+    const key = (name) => dispatchEvent(new KeyboardEvent('keydown', { key: name }));
+    let at = null;
+    freePad = window.NsrpPad?.claim({
+      hints: [['LS', 'Move'], ['A', 'Save'], ['X', 'Reset'], ['B', 'Done']],
+      press(button) {
+        if (button === 'a' || button === 'b') key('Enter');
+        else if (button === 'x') { at = null; key('r'); }
+      },
+      stick({ x, y, dt }) {
+        if (!x && !y) {
+          if (at) localStorage.setItem(POSITION_KEY, JSON.stringify(at.spot));
+          at = null;
+          return true;
+        }
+        const box = menu.getBoundingClientRect();
+        at = at || { x: box.left, y: box.top };
+        at.x = Math.min(innerWidth - menu.offsetWidth, Math.max(0, at.x + x * dt * innerHeight * 0.7));
+        at.y = Math.min(innerHeight - menu.offsetHeight, Math.max(0, at.y + y * dt * innerHeight * 0.7));
+        at.spot = { x: settle(at.x, menu.offsetWidth, innerWidth), y: settle(at.y, menu.offsetHeight, innerHeight) };
+        place(at.spot);
+        return true;
+      },
+    }) || null;
+  }
+
   function setMoving(on) {
     if (on === moving) return;
     moving = on;
@@ -427,6 +459,7 @@
       menu.hidden = !state;
       showHints();
     } else hideMenu();
+    movePad(on);
   }
 
   /** Keeps the menu on the screen, and lets it catch on the middle. */
