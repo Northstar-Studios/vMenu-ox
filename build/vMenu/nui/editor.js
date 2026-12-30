@@ -811,6 +811,19 @@
   root.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('resize', () => { if (data) send('editorView', { middle: middle() }).catch(() => {}); });
 
+  // The right stick of a controller turns the ped, and zooms where there is no list to scroll.
+  addEventListener('nsrp:stick', (e) => {
+    if (!data || root.hidden || closeWindow) return;
+    const { sx, sy, dt, list } = e.detail;
+    if (Math.abs(sx) > Math.abs(sy)) {
+      view({ turn: sx * 200 * dt });
+      e.preventDefault();
+    } else if (!list && sy) {
+      view({ zoom: 1 + sy * dt * 1.2 });
+      e.preventDefault();
+    }
+  });
+
   addEventListener('keydown', (e) => {
     if (!data || root.hidden) return;
     const typing = e.target.matches?.('input[type=text], input:not([type])');

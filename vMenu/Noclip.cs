@@ -88,7 +88,7 @@ namespace vMenuClient
                     hints.Add(Hint(Control.MultiplayerInfo, "Down"));
                     hints.Add(Hint(Control.Sprint, $"Speed {speeds[MovingSpeed]}"));
                     hints.Add(Hint(Control.VehicleHeadlight, FollowCamMode ? "Unlock from camera" : "Follow camera"));
-                    hints.Add(new KeyValuePair<int, string>(toggleControl, "Exit noclip"));
+                    hints.Add(new KeyValuePair<int, string>(Game.CurrentInputMode == InputMode.GamePad ? (int)Control.PhoneCancel : toggleControl, "Exit noclip"));
                     MenuNui.SetHints(HINTS, hints.ToArray());
                 }
 
@@ -157,6 +157,50 @@ namespace vMenuClient
                     if (Game.IsDisabledControlJustPressed(0, Control.VehicleHeadlight))
                     {
                         FollowCamMode = !FollowCamMode;
+                    }
+                }
+                // The left stick moves, faster the further it goes. The D-pad and the face buttons are the menu's while one is open.
+                else if (Game.CurrentInputMode == InputMode.GamePad && UpdateOnscreenKeyboard() != 0 && !Game.IsPaused && !IsNuiFocused())
+                {
+                    var forward = -GetDisabledControlNormal(0, (int)Control.MoveUpDown);
+                    var side = GetDisabledControlNormal(0, (int)Control.MoveLeftRight);
+                    if (Math.Abs(forward) > 0.15f)
+                    {
+                        yoff = forward * 0.5f;
+                    }
+                    if (!FollowCamMode && Math.Abs(side) > 0.15f)
+                    {
+                        SetEntityHeading(Game.PlayerPed.Handle, GetEntityHeading(Game.PlayerPed.Handle) - side * 3f);
+                    }
+                    if (Game.IsDisabledControlPressed(0, Control.Cover))
+                    {
+                        zoff = 0.21f;
+                    }
+                    if (!MenuController.IsAnyMenuOpen())
+                    {
+                        // GTA's own actions on B, A and D-pad down.
+                        Game.DisableControlThisFrame(0, Control.PhoneCancel);
+                        Game.DisableControlThisFrame(0, Control.Reload);
+                        Game.DisableControlThisFrame(0, Control.MeleeAttackLight);
+                        Game.DisableControlThisFrame(0, Control.VehicleCinCam);
+                        Game.DisableControlThisFrame(0, Control.CharacterWheel);
+                        Game.DisableControlThisFrame(0, Control.Sprint);
+                        if (Game.IsDisabledControlPressed(0, Control.MultiplayerInfo))
+                        {
+                            zoff = -0.21f;
+                        }
+                        if (Game.IsDisabledControlJustPressed(0, Control.Sprint))
+                        {
+                            MovingSpeed = (MovingSpeed + 1) % speeds.Count;
+                        }
+                        if (Game.IsDisabledControlJustPressed(0, Control.VehicleHeadlight))
+                        {
+                            FollowCamMode = !FollowCamMode;
+                        }
+                        if (Game.IsDisabledControlJustPressed(0, Control.PhoneCancel))
+                        {
+                            MainMenu.NoClipEnabled = false;
+                        }
                     }
                 }
                 float moveSpeed = MovingSpeed;

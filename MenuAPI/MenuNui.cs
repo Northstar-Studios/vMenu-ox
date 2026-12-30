@@ -81,6 +81,7 @@ namespace MenuAPI
 
         public static void Hide()
         {
+            WheelInUse = false;
             if (!_visible) return;
             _visible = false;
             _last = null;
@@ -107,7 +108,12 @@ namespace MenuAPI
 
         private static void Post(object message) => SendNuiMessage(JsonConvert.SerializeObject(message));
 
-        private static bool UsingPad() => Game.CurrentInputMode == InputMode.GamePad;
+        /// <summary>
+        /// The buttons on a steering wheel are in use. The game itself does not notice them.
+        /// </summary>
+        public static bool WheelInUse { get; set; } = false;
+
+        private static bool UsingPad() => WheelInUse || Game.CurrentInputMode == InputMode.GamePad;
 
         /// <summary>
         /// The page turns GTA's key code into a name, and has the controller's buttons itself.

@@ -282,7 +282,7 @@
   }
 
   /** Controller buttons by GTA control. */
-  const PAD = { 201: 'A', 202: 'B', 22: 'X', 179: 'X', 21: 'A', 30: 'LS', 31: 'LS', 107: 'LS', 152: 'LB', 153: 'RB', 44: 'RB', 20: 'Down', 74: 'Right' };
+  const PAD = { 201: 'A', 202: 'B', 177: 'B', 22: 'X', 179: 'X', 214: 'X', 21: 'A', 30: 'LS', 31: 'LS', 107: 'LS', 152: 'LB', 153: 'RB', 44: 'RB', 20: 'Down', 74: 'Right' };
   const SHAPES = { A: 'round', B: 'round', X: 'round', Y: 'round', LS: 'stick', LB: 'left', RB: 'right' };
   const ARROWS = { Up: 0, Right: 90, Down: 180, Left: 270 };
 

@@ -81,6 +81,11 @@ namespace MenuAPI
 
         public static bool EnableMenuToggleKeyOnController { get; set; } = true;
 
+        /// <summary>
+        /// What holding the controller's menu button does, instead of just opening the main menu.
+        /// </summary>
+        public static Action ControllerToggle { get; set; } = null;
+
         internal static Dictionary<MenuItem, Menu> MenuButtons { get; private set; } = new Dictionary<MenuItem, Menu>();
 
         public static Menu MainMenu { get; set; } = null;
@@ -478,7 +483,8 @@ namespace MenuAPI
                 {
                     if (Game.CurrentInputMode == InputMode.GamePad)
                     {
-                        if (!EnableMenuToggleKeyOnController)
+                        // LB with the same button is a shortcut of its own, and a page with focus has the controller.
+                        if (!EnableMenuToggleKeyOnController || IsNuiFocused() || Game.IsDisabledControlPressed(0, Control.FrontendLb) || Game.IsControlPressed(0, Control.FrontendLb))
                             return;
 
                         int tmpTimer = GetGameTimer();
@@ -486,7 +492,11 @@ namespace MenuAPI
                         {
                             if (GetGameTimer() - tmpTimer > 400)
                             {
-                                if (MainMenu != null)
+                                if (ControllerToggle != null)
+                                {
+                                    ControllerToggle();
+                                }
+                                else if (MainMenu != null)
                                 {
                                     MainMenu.OpenMenu();
                                 }
@@ -834,6 +844,17 @@ namespace MenuAPI
                     if (Game.CurrentInputMode == InputMode.GamePad)
                     {
                         Game.DisableControlThisFrame(0, Control.MultiplayerInfo);
+                        // The D-pad and the face buttons belong to the menu. The sticks, triggers and bumpers still play.
+                        Game.DisableControlThisFrame(0, Control.CharacterWheel);
+                        Game.DisableControlThisFrame(0, Control.Sprint);
+                        Game.DisableControlThisFrame(0, Control.Jump);
+                        Game.DisableControlThisFrame(0, Control.Reload);
+                        Game.DisableControlThisFrame(0, Control.Talk);
+                        Game.DisableControlThisFrame(0, Control.Detonate);
+                        Game.DisableControlThisFrame(0, Control.HUDSpecial);
+                        Game.DisableControlThisFrame(0, Control.Context);
+                        Game.DisableControlThisFrame(0, Control.ContextSecondary);
+                        Game.DisableControlThisFrame(0, Control.ThrowGrenade);
                         // when in a vehicle.
                         if (Game.PlayerPed.IsInVehicle())
                         {

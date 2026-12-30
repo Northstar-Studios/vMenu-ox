@@ -164,7 +164,8 @@ namespace vMenuClient
             MenuController.MenuToggleKey = (Control)(-1); // disables the menu toggle key
             RegisterKeyMapping($"vMenu:{KeyMappingID}:NoClip", "vMenu NoClip Toggle Button", "keyboard", NoClipKey);
             RegisterKeyMapping($"vMenu:{KeyMappingID}:MenuToggle", "vMenu Toggle Button", "keyboard", MenuToggleKey);
-            RegisterKeyMapping($"vMenu:{KeyMappingID}:MenuToggle", "vMenu Toggle Button Controller", "pad_digitalbuttonany", "start_index");
+            // On a controller, hold Select. Start is the pause menu.
+            EventHandlers["nsrp-input:wheel"] += new Action<string, bool>((button, down) => MenuNui.WheelInUse = MenuController.IsAnyMenuOpen());
             #endregion
             if (EnableExperimentalFeatures)
             {
@@ -541,7 +542,7 @@ namespace vMenuClient
                 StatSetFloat((uint)GetHashKey("MP0_PLAYER_MENTAL_STATE"), 0f, true);    // Mental State
             }
 
-            RegisterCommand($"vMenu:{GetKeyMappingId()}:MenuToggle", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) =>
+            void ToggleMenu()
             {
                 if (!MenuEnabled)
                 {
@@ -560,7 +561,9 @@ namespace vMenuClient
                     MenuController.CloseAllMenus();
                     RebuildIfPending();
                 }
-            }), false);
+            }
+            MenuController.ControllerToggle = ToggleMenu;
+            RegisterCommand($"vMenu:{GetKeyMappingId()}:MenuToggle", new Action<dynamic, List<dynamic>, string>((dynamic source, List<dynamic> args, string rawCommand) => ToggleMenu()), false);
 
             TriggerEvent("vMenu:SetupTickFunctions");
         }

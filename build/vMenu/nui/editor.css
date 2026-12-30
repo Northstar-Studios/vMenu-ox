@@ -196,3 +196,6 @@
 .ed-progress b { display: block; font-size: 1.89rem; font-style: italic; text-transform: uppercase; }
 .ed-progress span { color: #c9c9c9; font-size: 1.38rem; }
 .ed-progress::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 0.5rem; background: var(--white); transform: scaleX(var(--part)); transform-origin: 0 50%; }
+
+/* A controller has hints of its own. */
+[data-nsrp-pad] .ed-hints { display: none; }

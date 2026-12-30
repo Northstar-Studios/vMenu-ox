@@ -650,7 +650,7 @@ namespace vMenuClient.menus
 
             unavailableVehiclesMenu.InstructionalButtons.Add(Control.FrontendDelete, "Delete Vehicle!");
 
-            unavailableVehiclesMenu.ButtonPressHandlers.Add(new Menu.ButtonPressHandler(Control.FrontendDelete, Menu.ControlPressCheckType.JUST_RELEASED, new Action<Menu, Control>((m, c) =>
+            void DeleteSelected(Menu m)
             {
                 if (m.Size > 0)
                 {
@@ -686,7 +686,13 @@ namespace vMenuClient.menus
                 {
                     Notify.Error("There are currrently no unavailable vehicles to delete!");
                 }
-            }), true));
+            }
+            unavailableVehiclesMenu.ButtonPressHandlers.Add(new Menu.ButtonPressHandler(Control.FrontendDelete, Menu.ControlPressCheckType.JUST_RELEASED, new Action<Menu, Control>((m, c) => DeleteSelected(m)), true));
+            // A controller has no Delete, so X does it there.
+            unavailableVehiclesMenu.ButtonPressHandlers.Add(new Menu.ButtonPressHandler(Control.Jump, Menu.ControlPressCheckType.JUST_RELEASED, new Action<Menu, Control>((m, c) =>
+            {
+                if (Game.CurrentInputMode == InputMode.GamePad) DeleteSelected(m);
+            }), false));
 
             void ResetAreYouSure()
             {
