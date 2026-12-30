@@ -850,6 +850,7 @@
     clearTimeout(closing);
     closeWindow = null;
     data = { ...message, ...message.catalogue };
+    window.NsrpPad?.focus(true);
     values = message.values;
     volume = message.volume;
     known = false;
@@ -866,6 +867,7 @@
 
   function close() {
     if (!data) return;
+    window.NsrpPad?.focus(false);
     known = false;
     flag(root, 'leaving', true);
     closing = setTimeout(() => {

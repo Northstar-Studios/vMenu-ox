@@ -462,10 +462,12 @@
     $('copy').textContent = 'Copy';
     $('error').hidden = true;
     storage.hidden = false;
+    window.NsrpPad?.focus(true);
   }
 
   function closeStorage() {
     storage.hidden = true;
+    window.NsrpPad?.focus(false);
     post('disableImportExportNUI', { close: true });
   }
 
@@ -493,6 +495,7 @@
     if (problem) return;
     await post('importData', text);
     storage.hidden = true;
+    window.NsrpPad?.focus(false);
   });
 
   addEventListener('keydown', (e) => {

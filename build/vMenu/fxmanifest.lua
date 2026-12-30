@@ -40,6 +40,7 @@ files {
 }
 
 client_scripts {
+    '@nsrp-input/shared/nui.lua',
     'vMenuClient.net.dll',
     'config/config_client.lua',
     'client/*.lua',
