@@ -97,6 +97,9 @@
     return words.join(' ').replace(/([a-z])([A-Z0-9])/g, '$1 $2').trim() || name;
   }
 
+  // Portraits of the heads this server streams. Without that resource the game's own pictures are shown.
+  const PARENTS = 'https://cfx-nui-nsrp-faces/parents';
+
   /** The tiles of a category: { value, name, number, image, key }. */
   function items(c) {
     const list = [];
@@ -104,7 +107,7 @@
     if (c.kind === 'parent') {
       // Anyone can be either parent; the usual ones come first.
       const [first, second] = c.id === 'father' ? [data.men, data.women] : [data.women, data.men];
-      [...first, ...second].forEach((p) => list.push({ value: p.id, number: list.length + 1, name: p.name, image: p.image }));
+      [...first, ...second].forEach((p) => list.push({ value: p.id, number: list.length + 1, name: p.name, image: [`${PARENTS}/${p.id}.webp`, p.image] }));
     } else if (c.kind === 'eyes') count(EYES.length, (i) => ({ name: EYES[i] }));
     else if (c.kind === 'mood') count(MOODS.length, (i) => ({ name: MOODS[i] }));
     else if (c.kind === 'overlay') {
@@ -432,8 +435,10 @@
     return !wanted || String(item.number ?? '') === wanted || item.name.toLowerCase().includes(wanted);
   }
 
+  /** `source` can be a list: the next one is tried when a picture cannot be loaded. */
   function putPicture(face, source) {
-    if (!source) return;
+    const [first, ...others] = [source].flat();
+    if (!first) return;
     const image = el('img');
     image.decoding = 'async';
     image.alt = '';
@@ -442,8 +447,12 @@
       flag(face, 'picture', true);
       face.querySelectorAll('img').forEach((old) => { if (old !== image) old.remove(); });
     });
-    image.addEventListener('error', () => image.remove());
-    image.src = source;
+    image.addEventListener('error', () => {
+      const shown = image.isConnected;
+      image.remove();
+      if (shown) putPicture(face, others);
+    });
+    image.src = first;
     face.append(image);
   }
 
