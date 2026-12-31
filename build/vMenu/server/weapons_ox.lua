@@ -100,6 +100,16 @@ local function notify(src, description, ntype)
     TriggerClientEvent('ox_lib:notify', src, { type = ntype or 'inform', description = description })
 end
 
+-- With a message, the player just carries too much already (ox_inventory/modules/carry/server.lua). A saved
+-- loadout can run into that a few times, so those replace each other.
+local function couldNotAdd(src, itemName, reason, message)
+    if message then
+        return TriggerClientEvent('ox_lib:notify', src, { id = 'carry_' .. reason, type = 'error', description = message })
+    end
+    lib.print.warn(('[vMenu] AddItem(%s) failed: %s'):format(itemName, reason or 'unknown'))
+    notify(src, ('Could not add weapon (%s).'):format(reason or 'unknown'), 'error')
+end
+
 -- Anti-spam: cap how fast a player can conjure weapons. This is what stops the "spawn weapon -> drop
 -- on the ground -> respawn -> drop" flood loop. Tunable via convars; backed by nsrp-core's RateLimit
 -- (falls back to allowing the action if nsrp-core isn't running so weapons never hard-break).
@@ -140,12 +150,11 @@ RegisterNetEvent('vMenu:ox:giveWeapon', function(spawnName, tint)
 
     -- Native ammo, no inventory bullets: the weapon is given loaded (metadata.ammo) and reloads with the
     -- game's native reserve. No ammo items are added.
-    local ok, reason = exports.ox_inventory:AddItem(src, itemName, 1, metadata)
+    local ok, reason, message = exports.ox_inventory:AddItem(src, itemName, 1, metadata)
     if ok then
         notify(src, 'Weapon added to your inventory.', 'success')
     else
-        lib.print.warn(('[vMenu] AddItem(%s) failed: %s'):format(itemName, reason or 'unknown'))
-        notify(src, ('Could not add weapon (%s).'):format(reason or 'unknown'), 'error')
+        couldNotAdd(src, itemName, reason, message)
     end
 end)
 
@@ -166,12 +175,11 @@ RegisterNetEvent('vMenu:ox:toggleWeapon', function(spawnName, tint)
     local metadata = { ammo = DEFAULT_AMMO, components = {} }
     if type(tint) == 'number' and tint > 0 then metadata.tint = tint end
 
-    local ok, reason = exports.ox_inventory:AddItem(src, itemName, 1, metadata)
+    local ok, reason, message = exports.ox_inventory:AddItem(src, itemName, 1, metadata)
     if ok then
         notify(src, 'Weapon added to your inventory.', 'success')
     else
-        lib.print.warn(('[vMenu] AddItem(%s) failed: %s'):format(itemName, reason or 'unknown'))
-        notify(src, ('Could not add weapon (%s).'):format(reason or 'unknown'), 'error')
+        couldNotAdd(src, itemName, reason, message)
     end
 end)
 
