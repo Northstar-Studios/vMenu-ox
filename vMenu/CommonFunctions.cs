@@ -2621,7 +2621,8 @@ namespace vMenuClient
                 ClothingNames.Fill(ped, ref data);
 
                 data.isMpPed = model == (uint)GetHashKey("mp_f_freemode_01") || model == (uint)GetHashKey("mp_m_freemode_01");
-                if (data.isMpPed)
+                // Only for a ped the player is saving themselves. vMenu also calls this to remember how they looked.
+                if (data.isMpPed && string.IsNullOrEmpty(forceName))
                 {
                     Notify.Alert("Note, you should probably use the MP Character creator if you want more advanced features. Saving Multiplayer characters with this function does NOT save a lot of the online peds customization.");
                 }
